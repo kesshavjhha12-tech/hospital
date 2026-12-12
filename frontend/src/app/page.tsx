@@ -15,7 +15,7 @@ import CareBridgeView from "@/components/CareBridgeView";
 import DeviceAuditView from "@/components/DeviceAuditView";
 import OneVisitView from "@/components/OneVisitView";
 import TopControlBar from "@/components/TopControlBar";
-import { saathiApi, WS_BASE } from "@/lib/api";
+import { getWsBase, saathiApi } from "@/lib/api";
 import type { LiveEvent, OpdSlot, Snapshot } from "@/types/saathi";
 
 const Saathi3DScene = dynamic(() => import("@/components/Saathi3DScene"), {
@@ -103,7 +103,7 @@ export default function CommandCenterPage() {
     const connectWs = () => {
       if (cancelled) return;
       try {
-        ws = new WebSocket(`${WS_BASE}/ws/events`);
+        ws = new WebSocket(`${getWsBase()}/ws/events`);
         ws.onopen = () => {
           if (!cancelled) setWsConnected(true);
           pingTimer = setInterval(() => {

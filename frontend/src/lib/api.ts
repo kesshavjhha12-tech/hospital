@@ -1,15 +1,51 @@
 import type { Snapshot } from "@/types/saathi";
 
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+export function getApiBase(): string {
+  if (typeof window !== "undefined") {
+    return process.env.NEXT_PUBLIC_API_URL || "";
+  }
+  return (
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000"
+  );
+}
 
-export const WS_BASE = API_BASE.replace(/^http/, "ws");
+export function getWsBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/^http/, "ws");
+  }
+  if (typeof window !== "undefined") {
+    const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    if (window.location.port === "3000") {
+      return `${wsProto}//${window.location.hostname}:8000`;
+    }
+    return `${wsProto}//${window.location.host}`;
+  }
+  const backend = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+  return backend.replace(/^http/, "ws");
+}
+
+export function buildApiUrl(path: string): string {
+  const base = getApiBase();
+  if (!base) return path;
+  return new URL(path, base).toString();
+}
+
+export const API_BASE =
+  typeof window !== "undefined"
+    ? process.env.NEXT_PUBLIC_API_URL || ""
+    : process.env.BACKEND_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://127.0.0.1:8000";
+
+export const WS_BASE = getWsBase();
 
 async function requestJson<T>(
   path: string,
   options?: RequestInit
 ): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(buildApiUrl(path), {
     ...options,
     headers: {
       "Content-Type": "application/json",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { makeOpId, saathiServerApi, WS_BASE } from "@/lib/api";
+import { getWsBase, makeOpId, saathiServerApi } from "@/lib/api";
 import { playCritChime } from "@/lib/sound";
 import type {
   CrossRoleToast,
@@ -176,6 +176,7 @@ export function useSaathiRealtime(options: {
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let fallbackPollTimer: ReturnType<typeof setInterval> | null = null;
 
     const loadInit = async () => {
       try {
@@ -203,7 +204,7 @@ export function useSaathiRealtime(options: {
       if (closed) return;
       const sinceParam =
         latestSeqRef.current > 0 ? `?since=${latestSeqRef.current}` : "";
-      ws = new WebSocket(`${WS_BASE}/ws${sinceParam}`);
+      ws = new WebSocket(`${getWsBase()}/ws${sinceParam}`);
 
       ws.onopen = () => {
         if (!closed) setWsStatus("UP");
@@ -389,10 +390,25 @@ export function useSaathiRealtime(options: {
 
     loadInit().then(connect);
 
+    // Fallback HTTP snapshot refresh when WebSockets are unavailable (e.g., serverless deployment)
+    fallbackPollTimer = setInterval(async () => {
+      if (closed) return;
+      if (ws && ws.readyState === WebSocket.OPEN) return;
+      try {
+        const snap = await saathiServerApi.getSnapshot();
+        if (!closed && snap.latest_seq >= latestSeqRef.current) {
+          applySnapshot(snap, false);
+        }
+      } catch {
+        // ignore transient poll failures
+      }
+    }, 4500);
+
     return () => {
       closed = true;
       if (pingTimer) clearInterval(pingTimer);
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (fallbackPollTimer) clearInterval(fallbackPollTimer);
       ws?.close();
     };
   }, [applySnapshot, pushToast]);

@@ -9,10 +9,46 @@ import type {
   VisitReport,
 } from "@/types/saathi";
 
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+export function getApiBase(): string {
+  if (typeof window !== "undefined") {
+    return process.env.NEXT_PUBLIC_API_URL || "";
+  }
+  return (
+    process.env.SERVER_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000"
+  );
+}
 
-export const WS_BASE = API_BASE.replace(/^http/, "ws");
+export function getWsBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/^http/, "ws");
+  }
+  if (typeof window !== "undefined") {
+    const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    if (window.location.port === "3000") {
+      return `${wsProto}//${window.location.hostname}:8000`;
+    }
+    return `${wsProto}//${window.location.host}`;
+  }
+  const srv = process.env.SERVER_URL || "http://127.0.0.1:8000";
+  return srv.replace(/^http/, "ws");
+}
+
+export function buildApiUrl(path: string): string {
+  const base = getApiBase();
+  if (!base) return path;
+  return new URL(path, base).toString();
+}
+
+export const API_BASE =
+  typeof window !== "undefined"
+    ? process.env.NEXT_PUBLIC_API_URL || ""
+    : process.env.SERVER_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://127.0.0.1:8000";
+
+export const WS_BASE = getWsBase();
 export const WS_URL = `${WS_BASE}/ws`;
 
 export function makeOpId(prefix = "op"): string {
@@ -39,7 +75,7 @@ function getAuthHeaders(): Record<string, string> {
 
 async function callApi<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method || "GET").toUpperCase();
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(buildApiUrl(path), {
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -269,7 +305,7 @@ export const saathiServerApi = {
     const formData = new FormData();
     formData.append("file", audioBlob, "mic.webm");
     formData.append("lang", lang);
-    const res = await fetch(`${API_BASE}/api/voice/stt`, {
+    const res = await fetch(buildApiUrl("/api/voice/stt"), {
       method: "POST",
       headers: getAuthHeaders(),
       body: formData,

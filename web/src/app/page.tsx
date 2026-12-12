@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRight, Check, Mic, Moon, Plus, Radio, ShieldCheck, Sun } from "lucide-react";
-import { API_BASE } from "@/lib/api";
+import { buildApiUrl } from "@/lib/api";
 import { useTheme } from "@/lib/theme-context";
 
 const SaathiMascot3D = dynamic(() => import("@/components/SaathiMascot3D"), {
@@ -25,7 +25,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API_BASE}/api/health`, { cache: "no-store" })
+    fetch(buildApiUrl("/api/health"), { cache: "no-store" })
       .then((r) => (r.ok ? "ONLINE" : "OFFLINE_READY"))
       .catch(() => "OFFLINE_READY" as const)
       .then((state) => {

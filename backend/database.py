@@ -1,9 +1,15 @@
 import os
+import tempfile
 from contextlib import contextmanager
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-DB_PATH = os.environ.get("SAATHI_DB_PATH", os.path.join(os.path.dirname(__file__), "saathi.db"))
+_DEFAULT_DB_PATH = (
+    os.path.join(tempfile.gettempdir(), "saathi_backend.db")
+    if (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+    else os.path.join(os.path.dirname(__file__), "saathi.db")
+)
+DB_PATH = os.environ.get("SAATHI_DB_PATH") or _DEFAULT_DB_PATH
 SQLALCHEMY_DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 engine = create_engine(

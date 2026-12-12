@@ -28,8 +28,8 @@ def test_seed_hash_chain_and_ping(client: TestClient):
     snap = client.get("/api/state/snapshot").json()
     assert snap["chain_intact"] is True
     assert snap["latest_seq"] >= 2
-    assert len(snap["doctors"]) == 4
-    assert len(snap["opd_slots"]) == 12
+    assert len(snap["doctors"]) == 6
+    assert len(snap["opd_slots"]) == 18
     bed102 = next(pt for pt in snap["patients"] if pt["bed_id"] == "102")
     assert bed102["fasting_restriction"] is True
     npo_req = next(r for r in snap["assistance_requests"] if r["bed_id"] == "102")
@@ -155,3 +155,41 @@ def test_voice_circuit_breaker_and_ws_resumed(client: TestClient):
         assert msg["type"] == "resumed"
         assert len(msg["events"]) >= 1
         assert msg["snapshot"]["chain_intact"] is True
+
+
+def test_unified_actions_emergency_call_next_and_voice_execute(client: TestClient):
+    # Doctor call-next & slot completion
+    cn = client.post("/api/doctor/1/call-next", json={})
+    assert cn.status_code == 200
+    assert cn.json()["called_patient"] is not None
+
+    # Complete an active slot by path
+    snap = cn.json()["snapshot"]
+    booked = next(s for s in snap["opd_slots"] if s["status"] == "BOOKED")
+    comp = client.post(f"/api/onevisit/slots/{booked['id']}/complete", json={})
+    assert comp.status_code == 200
+    assert comp.json()["status"] == "COMPLETED"
+
+    # Emergency dispatch trigger + accept + resolve
+    trig = client.post("/api/emergency/trigger", json={"er_bay": "ER Bay 1"})
+    assert trig.status_code == 200
+    case_id = trig.json()["id"]
+    acc = client.post(f"/api/emergencies/{case_id}/accept", json={})
+    assert acc.status_code == 200
+    res = client.post(f"/api/emergency/{case_id}/resolve", json={})
+    assert res.status_code == 200
+
+    # Zero-lag voice execute (Layer-2 bypass & RBAC check)
+    urg = client.post(
+        "/api/voice/execute",
+        json={"transcript": "chest pain seene mein dard", "actor_role": "INPATIENT", "speak_reply": False},
+    )
+    assert urg.status_code == 200
+    assert urg.json()["urgent_bypass"] is True
+
+    denied = client.post(
+        "/api/voice/execute",
+        json={"transcript": "emergency er bay 1", "actor_role": "INPATIENT", "speak_reply": False},
+    )
+    assert denied.status_code == 200
+    assert denied.json()["ok"] is False
