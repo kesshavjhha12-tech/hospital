@@ -1,0 +1,194 @@
+@import "leaflet/dist/leaflet.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-0: #F6F8F7;
+  --bg-1: #FFFFFF;
+  --bg-2: #EEF3F1;
+  --bg-3: #E3ECE9;
+  --line: #DCE4E1;
+  --line-strong: #C2D0CB;
+  --text-1: #101D24;
+  --text-2: #4E5F6B;
+  --text-3: #7B8C97;
+  --brand: #0E6B6B;
+  --brand-hover: #0A5656;
+  --brand-soft: #E6F4F3;
+  --brand-border: #B8DFDC;
+  --brand-ink: #FFFFFF;
+  --crit: #B91C1C;
+  --crit-dot: #DC2626;
+  --crit-bg: #FEF2F2;
+  --crit-border: #FECACA;
+  --warn: #B45309;
+  --warn-dot: #D97706;
+  --warn-bg: #FFFBEB;
+  --warn-border: #FDE68A;
+  --info: #1D4ED8;
+  --info-dot: #2563EB;
+  --info-bg: #EFF6FF;
+  --info-border: #BFDBFE;
+  --ok: #047857;
+  --ok-dot: #059669;
+  --ok-bg: #ECFDF5;
+  --ok-border: #A7F3D0;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-0: #0F1317;
+  --bg-1: #151A1F;
+  --bg-2: #1B2128;
+  --bg-3: #232B33;
+  --line: #2B343D;
+  --line-strong: #3A4652;
+  --text-1: #E6EAEE;
+  --text-2: #A3AEB8;
+  --text-3: #7D8995;
+  --brand: #2DD4BF;
+  --brand-hover: #14B8A6;
+  --brand-soft: #132C2D;
+  --brand-border: #1F4E50;
+  --brand-ink: #0F1317;
+  --crit: #F2555A;
+  --crit-dot: #F2555A;
+  --crit-bg: rgba(242, 85, 90, 0.14);
+  --crit-border: rgba(242, 85, 90, 0.45);
+  --warn: #E8A33D;
+  --warn-dot: #E8A33D;
+  --warn-bg: rgba(232, 163, 61, 0.14);
+  --warn-border: rgba(232, 163, 61, 0.45);
+  --info: #5B9DF0;
+  --info-dot: #5B9DF0;
+  --info-bg: rgba(91, 157, 240, 0.14);
+  --info-border: rgba(91, 157, 240, 0.45);
+  --ok: #3DBE8B;
+  --ok-dot: #3DBE8B;
+  --ok-bg: rgba(61, 190, 139, 0.14);
+  --ok-border: rgba(61, 190, 139, 0.45);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+html,
+body {
+  background-color: var(--bg-0);
+  color: var(--text-1);
+  overflow-x: hidden;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.num,
+.mono-tabular {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+.daylight-card,
+.surface-card {
+  background-color: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.row-tint-crit {
+  background-color: var(--crit-bg);
+}
+.row-tint-warn {
+  background-color: var(--warn-bg);
+}
+.row-tint-ok {
+  background-color: var(--ok-bg);
+}
+.row-tint-info {
+  background-color: var(--info-bg);
+}
+
+.row-selected {
+  background-color: var(--brand-soft) !important;
+  border-left: 3px solid var(--brand) !important;
+}
+
+@keyframes saathiHighlightSweep {
+  0% {
+    box-shadow: inset 0 0 0 1px var(--brand);
+    background-color: var(--brand-soft);
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+}
+
+@keyframes saathiRowEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes saathiToastIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(16px, -6px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-row-enter {
+  animation:
+    saathiRowEnter 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    saathiHighlightSweep 900ms ease-out;
+}
+
+.animate-toast-in {
+  animation: saathiToastIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.leaflet-container {
+  isolation: isolate;
+  z-index: 0 !important;
+  font-family: inherit;
+}
+
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 400 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-row-enter,
+  .animate-toast-in {
+    animation: none !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-0);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+}
