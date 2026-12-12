@@ -9,14 +9,18 @@ from sqlalchemy import update
 from actions import (
     ACTIVE_WAITING_STATUSES,
     ROLE_ALLOWED_ACTIONS,
+    action_adjust_stock,
     action_bedside_help,
     action_book_appointment,
     action_call_next,
     action_carebridge_transition,
+    action_check_finance_summary,
+    action_check_low_stock,
     action_check_status,
     action_complete_slot,
     action_delay_doctor,
     action_patient_journey,
+    action_pay_all_pending_salaries,
     action_resolve_emergency,
     action_set_system_mode,
     action_trigger_emergency,
@@ -1038,6 +1042,24 @@ async def voice_execute(req: VoiceExecuteRequest):
                 cloud_ai=bool(params.get("cloud_ai", False)),
                 op_id=req.op_id,
                 actor=req.actor_id or f"VOICE_{effective_role}",
+            )
+        elif action_name == "check_low_stock":
+            exec_res = await action_check_low_stock(None)
+        elif action_name == "adjust_stock":
+            exec_res = await action_adjust_stock(
+                None,
+                item_id=params.get("item_id"),
+                item_query=params.get("item_query"),
+                delta=int(params.get("delta") or 10),
+                reason=str(params.get("reason") or transcript),
+                op_id=req.op_id,
+                actor=req.actor_id or f"VOICE_{effective_role}",
+            )
+        elif action_name == "check_finance_summary":
+            exec_res = await action_check_finance_summary(None)
+        elif action_name == "pay_all_salaries":
+            exec_res = await action_pay_all_pending_salaries(
+                None, op_id=req.op_id, actor=req.actor_id or f"VOICE_{effective_role}"
             )
         else:
             exec_res = await action_check_status(

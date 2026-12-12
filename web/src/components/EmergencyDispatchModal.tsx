@@ -73,20 +73,20 @@ export default function EmergencyDispatchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
+      className="saathi-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-[var(--crit-border)] bg-[var(--bg-1)] p-6 shadow-[var(--shadow-pop)]"
+        className="saathi-modal-shell animate-fade-up w-full max-w-lg border-[var(--crit-border)] p-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--crit-border)] bg-[var(--crit-bg)] text-[var(--crit)]">
+        <div className="flex items-center justify-between border-b border-[var(--line)] pb-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--crit-border)] bg-[var(--crit-bg)] text-[var(--crit)]">
               <Siren className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-sm font-semibold text-[var(--text-1)]">
+              <h2 className="font-editorial text-lg font-semibold text-[var(--text-1)]">
                 Emergency Arrival Auto-Dispatch
               </h2>
               <p className="text-[11px] text-[var(--text-2)]">
@@ -97,7 +97,7 @@ export default function EmergencyDispatchModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-[var(--line)] p-1.5 text-[var(--text-2)] hover:text-[var(--text-1)]"
+            className="rounded-full border border-[var(--line)] bg-[var(--bg-2)] p-1.5 text-[var(--text-2)] transition hover:text-[var(--text-1)]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -186,11 +186,11 @@ export default function EmergencyDispatchModal({
             </select>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2.5 border-t border-[var(--line)] pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg border border-[var(--line)] bg-[var(--bg-2)] px-4 text-xs font-medium text-[var(--text-2)] hover:text-[var(--text-1)]"
+              className="h-9 rounded-full border border-[var(--line-strong)] bg-[var(--bg-2)] px-4 text-xs font-semibold text-[var(--text-2)] transition hover:text-[var(--text-1)]"
             >
               Cancel
             </button>
@@ -207,7 +207,7 @@ export default function EmergencyDispatchModal({
                 });
                 onClose();
               }}
-              className="h-9 rounded-lg bg-[var(--crit)] px-5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+              className="saathi-btn-danger h-9 rounded-full px-5 text-xs font-semibold disabled:opacity-50"
             >
               Confirm Emergency Dispatch
             </button>

@@ -275,3 +275,69 @@ class EmergencyCase(Base):
     resolved_at = Column(DateTime(timezone=True), nullable=True)
 
     assigned_doctor = relationship("Doctor")
+
+
+class StaffSalary(Base):
+    __tablename__ = "staff_salaries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    staff_name = Column(String(120), nullable=False)
+    role = Column(String(32), nullable=False)
+    department = Column(String(64), nullable=False)
+    base_salary_inr = Column(Integer, nullable=False)
+    bonus_inr = Column(Integer, default=0, nullable=False)
+    pay_period = Column(String(32), default="Dec 2026", nullable=False)
+    status = Column(String(24), default="PENDING", nullable=False)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class PatientBill(Base):
+    __tablename__ = "patient_bills"
+
+    id = Column(String(64), primary_key=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
+    patient_name = Column(String(120), nullable=False)
+    uhid = Column(String(32), nullable=False, index=True)
+    visit_type = Column(String(24), default="OPD", nullable=False)
+    items_json = Column(Text, default="[]", nullable=False)
+    total_inr = Column(Integer, default=0, nullable=False)
+    paid_inr = Column(Integer, default=0, nullable=False)
+    payment_method = Column(String(24), default="UNPAID", nullable=False)
+    status = Column(String(24), default="PENDING", nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    patient = relationship("Patient")
+
+
+class StockItem(Base):
+    __tablename__ = "stock_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    sku = Column(String(48), unique=True, nullable=False, index=True)
+    name = Column(String(140), nullable=False)
+    category = Column(String(48), nullable=False)
+    quantity_left = Column(Integer, default=0, nullable=False)
+    unit = Column(String(24), default="packs", nullable=False)
+    min_threshold = Column(Integer, default=10, nullable=False)
+    location = Column(String(64), default="Central Pharmacy", nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ReceptionistSession(Base):
+    __tablename__ = "receptionist_sessions"
+
+    id = Column(String(64), primary_key=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=True, index=True)
+    patient_name = Column(String(120), default="Caller", nullable=False)
+    masked_phone = Column(String(32), default="+91-•••••0000", nullable=False)
+    lang = Column(String(16), default="EN", nullable=False)
+    state = Column(String(32), default="COLLECTING", nullable=False)
+    boundary = Column(String(32), default="DETERMINISTIC_GATE", nullable=False)
+    extracted_json = Column(Text, default="{}", nullable=False)
+    tool_trace_json = Column(Text, default="[]", nullable=False)
+    handoff_required = Column(Boolean, default=False, nullable=False)
+    handoff_accepted = Column(Boolean, default=False, nullable=False)
+    accepted_by = Column(String(64), nullable=True)
+    follow_up_interval = Column(String(16), nullable=True)
+    summary = Column(String(320), default="", nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

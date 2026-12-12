@@ -1,9 +1,13 @@
 import type {
   AuthUser,
   EvalReport,
+  FinanceSummary,
+  InventorySummary,
   MedicationItem,
   Patient,
+  PatientBillItem,
   PatientPortalState,
+  ReceptionistSession,
   Snapshot,
   UserRole,
   VisitReport,
@@ -446,6 +450,11 @@ export const saathiServerApi = {
       "/api/auth/demo-accounts"
     ),
 
+  authDemoUsers: () =>
+    callApi<{ ok: boolean; accounts: AuthUser[]; roles: AuthUser[] }>(
+      "/api/auth/demo-users"
+    ),
+
   authLogin: (payload: {
     identifier?: string;
     password?: string;
@@ -675,4 +684,112 @@ export const saathiServerApi = {
     }),
 
   getLatestEvals: () => callApi<EvalReport>("/api/evals/latest"),
+
+  getFinanceSummary: () => callApi<FinanceSummary>("/api/finance/summary"),
+
+  paySalary: (
+    salaryId: number,
+    payload: { bonus_inr?: number; op_id?: string } = {}
+  ) =>
+    callApi<FinanceSummary & { snapshot: Snapshot }>(
+      `/api/finance/salaries/${salaryId}/pay`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  payAllPendingSalaries: (op_id?: string) =>
+    callApi<FinanceSummary & { paid_count?: number; snapshot: Snapshot }>(
+      "/api/finance/salaries/pay-all-pending",
+      { method: "POST", body: JSON.stringify({ op_id }) }
+    ),
+
+  createBill: (payload: {
+    patient_id: number | string;
+    visit_type?: "OPD" | "INPATIENT";
+    items: PatientBillItem[];
+    op_id?: string;
+  }) =>
+    callApi<FinanceSummary & { snapshot: Snapshot }>("/api/finance/bills/create", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  payBill: (
+    billId: string,
+    payload: { amount_inr?: number; payment_method?: string; op_id?: string } = {}
+  ) =>
+    callApi<FinanceSummary & { snapshot: Snapshot }>(
+      `/api/finance/bills/${encodeURIComponent(billId)}/pay`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  getInventoryItems: () => callApi<InventorySummary>("/api/inventory/items"),
+
+  addInventoryItem: (payload: {
+    sku?: string;
+    name: string;
+    category: string;
+    quantity_left: number;
+    unit: string;
+    min_threshold: number;
+    location: string;
+    op_id?: string;
+  }) =>
+    callApi<InventorySummary & { snapshot: Snapshot }>("/api/inventory/items", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  adjustInventoryItem: (
+    itemId: number,
+    payload: { delta: number; reason?: string; op_id?: string }
+  ) =>
+    callApi<InventorySummary & { snapshot: Snapshot }>(
+      `/api/inventory/items/${itemId}/adjust`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  getReceptionistSessions: () =>
+    callApi<{ ok: boolean; sessions: ReceptionistSession[] }>(
+      "/api/receptionist/sessions"
+    ),
+
+  acceptReceptionistHandoff: (
+    sessionId: string,
+    payload: { actor?: string; op_id?: string } = {}
+  ) =>
+    callApi<{ ok: boolean; session_id: string; snapshot: Snapshot }>(
+      `/api/receptionist/sessions/${encodeURIComponent(sessionId)}/accept-handoff`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  triggerFollowUp: (payload: {
+    patient_id: number | string;
+    interval: "48h" | "7d";
+    op_id?: string;
+  }) =>
+    callApi<{ ok: boolean; session_id: string; interval: string; snapshot: Snapshot }>(
+      "/api/receptionist/follow-up",
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  receptionistChat: (payload: {
+    utterance?: string;
+    patient_id?: number | string | null;
+    lang?: string;
+    escalate_human?: boolean;
+    op_id?: string;
+  }) =>
+    callApi<{
+      ok: boolean;
+      session_id?: string;
+      step: number;
+      state: string;
+      boundary: string;
+      reply: string;
+      kb_citations: string[];
+      snapshot?: Snapshot;
+    }>("/api/receptionist/chat", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

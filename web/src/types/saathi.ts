@@ -1,9 +1,18 @@
-export type UserRole = "ADMIN" | "DOCTOR" | "NURSE" | "PATIENT";
+export type UserRole =
+  | "ADMIN"
+  | "DOCTOR"
+  | "NURSE"
+  | "OUTPATIENT"
+  | "INPATIENT"
+  | "PATIENT"
+  | "FINANCE"
+  | "STOCK";
 
 export interface AuthUser {
   id: string;
   email: string;
   role: UserRole;
+  inpatient?: boolean;
   name: string;
   title: string;
   department?: string | null;
@@ -396,6 +405,89 @@ export interface EvalReport {
   categories?: EvalCategoryReport[];
   benchmarks?: EvalBenchmarkRow[];
   limitations?: string;
+}
+
+export interface StaffSalary {
+  id: number;
+  staff_name: string;
+  role: string;
+  department: string;
+  base_salary_inr: number;
+  bonus_inr: number;
+  pay_period: string;
+  status: "PAID" | "PENDING" | "PROCESSING";
+  paid_at: string | null;
+}
+
+export interface PatientBillItem {
+  label: string;
+  amount_inr: number;
+}
+
+export interface PatientBill {
+  id: string;
+  patient_id: number;
+  patient_name: string;
+  uhid: string;
+  visit_type: "OPD" | "INPATIENT";
+  items: PatientBillItem[];
+  total_inr: number;
+  paid_inr: number;
+  balance_inr: number;
+  payment_method: "UPI" | "CARD" | "CASH" | "INSURANCE" | "UNPAID";
+  status: "PAID" | "PARTIAL" | "PENDING";
+  updated_at: string;
+}
+
+export interface FinanceSummary {
+  ok: boolean;
+  total_collected_inr: number;
+  pending_bills_inr: number;
+  total_payroll_inr: number;
+  pending_payroll_inr: number;
+  net_balance_inr: number;
+  salaries: StaffSalary[];
+  bills: PatientBill[];
+}
+
+export interface StockItem {
+  id: number;
+  sku: string;
+  name: string;
+  category: string;
+  quantity_left: number;
+  unit: string;
+  min_threshold: number;
+  location: string;
+  stock_status: "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
+  updated_at: string;
+}
+
+export interface InventorySummary {
+  ok: boolean;
+  total_skus: number;
+  in_stock_count: number;
+  low_stock_count: number;
+  out_of_stock_count: number;
+  items: StockItem[];
+}
+
+export interface ReceptionistSession {
+  id: string;
+  patient_id: number | null;
+  patient_name: string;
+  masked_phone: string;
+  lang: string;
+  state: string;
+  boundary: "DETERMINISTIC_GATE" | "AI_NL_ENGINE" | string;
+  extracted: Record<string, unknown>;
+  tool_trace: string[];
+  handoff_required: boolean;
+  handoff_accepted: boolean;
+  accepted_by: string | null;
+  follow_up_interval: string | null;
+  summary: string;
+  updated_at: string;
 }
 
 export type InspectorSelection =

@@ -15,7 +15,16 @@ from models import Doctor, Patient
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
-RoleType = Literal["ADMIN", "DOCTOR", "NURSE", "PATIENT"]
+RoleType = Literal[
+    "ADMIN",
+    "DOCTOR",
+    "NURSE",
+    "OUTPATIENT",
+    "INPATIENT",
+    "PATIENT",
+    "FINANCE",
+    "STOCK",
+]
 
 _SECRET = os.getenv("SAATHI_AUTH_SECRET", "saathi-ward2-rbac-2026").encode("utf-8")
 
@@ -71,8 +80,8 @@ DEMO_ACCOUNTS: list[dict[str, Any]] = [
         "email": "meera.k@saathi.hospital",
         "password": "saathi2026",
         "role": "NURSE",
-        "name": "Nurse Meera K.",
-        "title": "Ward 2 Charge Nurse",
+        "name": "Nurse Priya Nair",
+        "title": "Ward 2 & CareBridge Nurse",
         "department": "Inpatient Nursing",
         "doctor_id": None,
         "patient_id": None,
@@ -86,6 +95,7 @@ DEMO_ACCOUNTS: list[dict[str, Any]] = [
         "email": "ananya.uh2088@saathi.hospital",
         "password": "saathi2026",
         "role": "PATIENT",
+        "inpatient": False,
         "name": "Ananya Sharma",
         "title": "Patient · At Home (OPD)",
         "department": "Cardiology",
@@ -101,6 +111,7 @@ DEMO_ACCOUNTS: list[dict[str, Any]] = [
         "email": "ramesh.uh2041@saathi.hospital",
         "password": "saathi2026",
         "role": "PATIENT",
+        "inpatient": True,
         "name": "Ramesh Kumar",
         "title": "Patient · In Bed 102 (Fasting)",
         "department": "Cardiology",
@@ -110,6 +121,38 @@ DEMO_ACCOUNTS: list[dict[str, Any]] = [
         "bed_id": "102",
         "care_setting": "INPATIENT",
         "ward": "Ward 2",
+    },
+    {
+        "id": "FIN-01",
+        "email": "vikram.finance@saathi.hospital",
+        "password": "saathi2026",
+        "role": "FINANCE",
+        "inpatient": False,
+        "name": "Vikram Deshmukh",
+        "title": "Finance & Billing Head",
+        "department": "Finance & Payroll",
+        "doctor_id": None,
+        "patient_id": None,
+        "uhid": None,
+        "bed_id": None,
+        "care_setting": None,
+        "ward": "Accounts Wing",
+    },
+    {
+        "id": "STK-01",
+        "email": "suresh.stock@saathi.hospital",
+        "password": "saathi2026",
+        "role": "STOCK",
+        "inpatient": False,
+        "name": "Suresh Nair",
+        "title": "In-House Stock & Pharmacy Manager",
+        "department": "Pharmacy & Stores",
+        "doctor_id": None,
+        "patient_id": None,
+        "uhid": None,
+        "bed_id": None,
+        "care_setting": None,
+        "ward": "Central Pharmacy",
     },
 ]
 
@@ -123,6 +166,7 @@ def _public_user(acc: dict[str, Any]) -> dict[str, Any]:
                 if pat:
                     pub["patient_id"] = pat.id
                     pub["bed_id"] = pat.bed_id
+                    pub["inpatient"] = bool(pat.bed_id)
                     pub["care_setting"] = "INPATIENT" if pat.bed_id else "OUTPATIENT"
             elif pub.get("role") == "DOCTOR":
                 doc = (
@@ -194,9 +238,10 @@ def list_demo_roles():
 
 
 @router.get("/demo-accounts")
+@router.get("/demo-users")
 def list_demo_accounts():
     accounts = [_public_user(a) for a in DEMO_ACCOUNTS]
-    return {"ok": True, "accounts": accounts, "roles": accounts}
+    return {"ok": True, "accounts": accounts, "users": accounts, "roles": accounts}
 
 
 @router.post("/login")
@@ -208,7 +253,12 @@ def login(req: LoginRequest):
             None,
         )
     elif req.quick_role:
-        match = next((a for a in DEMO_ACCOUNTS if a["role"] == req.quick_role), None)
+        if req.quick_role == "OUTPATIENT":
+            match = next((a for a in DEMO_ACCOUNTS if a["id"] == "UH-2088"), None)
+        elif req.quick_role == "INPATIENT":
+            match = next((a for a in DEMO_ACCOUNTS if a["id"] == "UH-2041"), None)
+        else:
+            match = next((a for a in DEMO_ACCOUNTS if a["role"] == req.quick_role), None)
     elif req.identifier:
         ident = req.identifier.strip().lower()
         match = next(

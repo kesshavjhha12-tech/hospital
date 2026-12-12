@@ -8,24 +8,33 @@ import {
   ArrowRight,
   BedDouble,
   Bell,
+  CalendarPlus,
   Check,
   CheckCircle2,
   ClipboardList,
+  Cpu,
   Droplets,
   Home,
+  IndianRupee,
   Lock,
   Mic,
   MoveVertical,
+  Package,
+  Receipt,
   ShieldCheck,
   Siren,
   Stethoscope,
   Unlock,
 } from "lucide-react";
+import BookAppointmentModal from "@/components/BookAppointmentModal";
 import DoctorPatientDialog from "@/components/DoctorPatientDialog";
+import FinanceDashboard from "@/components/FinanceDashboard";
 import PatientArrivalMap from "@/components/PatientArrivalMap";
+import PatientReceptionistDesk from "@/components/PatientReceptionistDesk";
 import PatientReportCard from "@/components/PatientReportCard";
 import StatusBadge from "@/components/StatusBadge";
-import { saathiServerApi } from "@/lib/api";
+import StockManagerPanel from "@/components/StockManagerPanel";
+import { makeOpId, saathiServerApi } from "@/lib/api";
 import { playCritChime } from "@/lib/sound";
 import type { ThemeMode } from "@/lib/theme-context";
 import type {
@@ -34,6 +43,7 @@ import type {
   MedicationItem,
   OpdSlot,
   Patient,
+  PatientBill,
   PatientPortalState,
   SemanticStatus,
   Snapshot,
@@ -92,16 +102,31 @@ function MiniGatewayOled({
   }, [line1, line2, line3, buzzer]);
 
   return (
-    <div className="rounded-xl border border-[#334155] bg-[#1E293B] p-2.5">
-      <div className="mb-1 flex items-center justify-between num text-[9px] text-[#94A3B8]">
-        <span>GATEWAY OLED MIRROR</span>
-        <span>{buzzer ? "BUZZING" : "SILENT"}</span>
+    <div className="rounded-2xl border-2 border-[#2C372F] bg-[#161D18] p-4 shadow-inner">
+      <div className="mb-2 flex items-center justify-between num text-[10px] tracking-wide text-[#8FE3A8]">
+        <span className="inline-flex items-center gap-1.5 font-semibold">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              buzzer ? "animate-pulse bg-[#F2555A]" : "bg-[#8FE3A8]"
+            }`}
+          />
+          <span>GATEWAY OLED MIRROR · HARDWARE</span>
+        </span>
+        <span
+          className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
+            buzzer
+              ? "bg-[#F2555A]/20 text-[#F2555A]"
+              : "bg-[#8FE3A8]/15 text-[#8FE3A8]"
+          }`}
+        >
+          {buzzer ? "BUZZING" : "SILENT"}
+        </span>
       </div>
       <canvas
         ref={ref}
         width={256}
         height={128}
-        className="w-full rounded-md border border-[#334155] bg-[#0F172A]"
+        className="w-full rounded-xl border border-[#2C372F] bg-[#0B110D]"
       />
     </div>
   );
@@ -298,152 +323,45 @@ export function DoctorWorkspace({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
-      {/* Immediate Doctor Emergency Takeover Alert Banner */}
-      {activeEmergency && (
-        <div className="animate-row-enter flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--crit-border)] bg-[var(--crit-bg)] px-4 py-3">
-          <div className="min-w-0">
+    <div className="animate-fade-up flex w-full flex-col space-y-8">
+      {/* Role Banner Strip */}
+      <section className="saathi-bento flex flex-wrap items-center justify-between gap-4 p-6">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand)]">
+            <Stethoscope className="h-5 w-5" />
+          </span>
+          <div>
             <div className="flex flex-wrap items-center gap-2">
-              <Siren className="h-4 w-4 animate-pulse text-[var(--crit)]" />
-              <span className="text-xs font-bold text-[var(--crit)]">
-                EMERGENCY DISPATCHED TO YOU · {activeEmergency.er_bay} ({activeEmergency.case_code})
-              </span>
-              <span className="rounded-full border border-[var(--crit-border)] bg-[var(--bg-1)] px-2 py-0.5 num text-[10px] font-semibold text-[var(--crit)]" suppressHydrationWarning>
-                {formatSla(activeEmergency.created_at, serverNowMs)} elapsed
-              </span>
+              <h1 className="font-editorial text-xl font-semibold text-[var(--text-1)]">
+                {doctor.department} Consultation Studio
+              </h1>
+              <StatusBadge
+                status={
+                  doctor.status === "EMERGENCY_HOLD"
+                    ? "CRIT"
+                    : doctor.status === "DELAYED"
+                      ? "WARN"
+                      : "OK"
+                }
+                label={doctor.status}
+              />
             </div>
-            <p className="mt-1 text-xs text-[var(--text-1)]">
-              {activeEmergency.brief_note} ·{" "}
-              <span className="text-[var(--text-2)]">
-                Reason: {activeEmergency.assignment_reason}. At-home OPD patients paused safely.
-              </span>
+            <p className="mt-0.5 text-xs text-[var(--text-2)]">
+              {doctor.name} · {doctor.room_no} · Live pace{" "}
+              <strong className="num text-[var(--text-1)]">
+                {doctor.ewma_consult_mins.toFixed(1)}m EWMA
+              </strong>{" "}
+              · {waitingSlots.length} patient{waitingSlots.length === 1 ? "" : "s"} waiting
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {activeEmergency.status === "DISPATCHED" && onAcceptEmergency && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onAcceptEmergency(activeEmergency.id)}
-                className="h-9 rounded-lg bg-[var(--crit)] px-3.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-              >
-                Accept &amp; Head to ER
-              </button>
-            )}
-            {onResolveEmergency && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onResolveEmergency(activeEmergency.id)}
-                className="h-9 rounded-lg border border-[var(--ok-border)] bg-[var(--bg-1)] px-3.5 text-xs font-semibold text-[var(--ok)] transition hover:bg-[var(--ok-bg)] disabled:opacity-50"
-              >
-                Resolve Emergency &amp; Resume OPD
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Prominent Top Queue Action Bar (In Room Now + Up Next + Complete & Call Next) */}
-      <div className="surface-card grid shrink-0 grid-cols-1 items-center gap-3 p-4 lg:grid-cols-[1fr_1fr_auto]">
-        {/* In Room Now Card */}
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-4 py-2.5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[var(--ok-dot)]" />
-              <span className="num text-[10px] font-semibold uppercase tracking-wider text-[var(--brand)]">
-                In Room Now · {doctor.room_no}
-              </span>
-              {inRoomSlot?.called_at && (
-                <span className="num text-[11px] font-semibold text-[var(--text-1)]" suppressHydrationWarning>
-                  {formatSla(inRoomSlot.called_at, serverNowMs)} elapsed
-                </span>
-              )}
-            </div>
-            {inRoomSlot && inRoomPatient ? (
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold text-[var(--text-1)]">
-                  {inRoomPatient.name}
-                </span>
-                <span className="num text-xs text-[var(--text-2)]">
-                  {inRoomPatient.uhid}
-                </span>
-                <span className="rounded-full border border-[var(--line)] bg-[var(--bg-1)] px-2 py-0.5 num text-[10px] font-semibold uppercase text-[var(--text-2)]">
-                  {inRoomPatient.preferred_lang}
-                </span>
-              </div>
-            ) : (
-              <div className="mt-1 text-xs text-[var(--text-2)]">
-                Room ready — click Call Next Patient to begin consult
-              </div>
-            )}
-          </div>
-          {inRoomSlot && inRoomPatient && (
-            <button
-              type="button"
-              onClick={() => openChartForSlot(inRoomSlot)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--bg-1)] px-3 py-1.5 text-xs font-semibold text-[var(--text-1)] transition hover:border-[var(--brand)]"
-            >
-              <ClipboardList className="h-3.5 w-3.5 text-[var(--brand)]" />
-              <span>Open Chart &amp; Report</span>
-            </button>
-          )}
         </div>
 
-        {/* Up Next Preview */}
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg-0)] px-4 py-2.5">
-          <div className="min-w-0">
-            <div className="num text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
-              {selectedWaitingSlot ? "Selected Patient" : "Up Next"} · {waitingSlots.length} waiting ({doctor.ewma_consult_mins.toFixed(1)}m EWMA)
-            </div>
-            {upNextSlot ? (
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold text-[var(--text-1)]">
-                  {upNextSlot.patient_name}
-                </span>
-                <span className="num text-xs text-[var(--text-2)]">
-                  {upNextSlot.patient_uhid}
-                </span>
-                <span className="num text-[11px] font-medium text-[var(--brand)]">
-                  {upNextSlot.slot_time}
-                </span>
-              </div>
-            ) : (
-              <div className="mt-1 text-xs text-[var(--text-3)]">
-                No further booked patients waiting
-              </div>
-            )}
-          </div>
-          {upNextSlot && (
-            <div className="flex shrink-0 items-center gap-1.5">
-              {selectedWaitingSlot && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleCallNextClick(selectedWaitingSlot.id)}
-                  className="rounded-lg bg-[var(--ok)] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  Call This Patient Now
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => openChartForSlot(upNextSlot)}
-                className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)]"
-              >
-                Preview Chart
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Call Next & Delay Controls */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={() => handleCallNextClick()}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-xs font-semibold text-[var(--brand-ink)] shadow-sm transition hover:bg-[var(--brand-hover)] disabled:opacity-50"
+            className="saathi-btn-primary inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-50"
           >
             <span>Complete &amp; Call Next Patient</span>
             <ArrowRight className="h-4 w-4" />
@@ -459,7 +377,7 @@ export function DoctorWorkspace({
                 doctor.status === "DELAYED" ? "AVAILABLE" : "DELAYED"
               )
             }
-            className={`h-10 rounded-xl border px-3 text-xs font-semibold transition ${
+            className={`h-10 rounded-full border px-4 text-xs font-semibold transition ${
               doctor.status === "DELAYED"
                 ? "border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]"
                 : "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn)]"
@@ -467,6 +385,140 @@ export function DoctorWorkspace({
           >
             {doctor.status === "DELAYED" ? "Clear Delay" : "Delay +15m"}
           </button>
+        </div>
+      </section>
+
+      {/* Immediate Doctor Emergency Takeover Alert Banner */}
+      {activeEmergency && (
+        <div className="animate-row-enter flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-3xl border border-white/25 bg-gradient-to-br from-[#CC614B] to-[#A74238] px-5 py-3.5 text-white shadow-lg">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Siren className="h-4 w-4 animate-pulse" />
+              <span className="text-xs font-bold">
+                EMERGENCY DISPATCHED TO YOU · {activeEmergency.er_bay} ({activeEmergency.case_code})
+              </span>
+              <span className="rounded-full bg-white/20 px-2.5 py-0.5 num text-[10px] font-semibold" suppressHydrationWarning>
+                {formatSla(activeEmergency.created_at, serverNowMs)} elapsed
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-white/90">
+              {activeEmergency.brief_note} · Reason: {activeEmergency.assignment_reason}. At-home OPD patients paused safely.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {activeEmergency.status === "DISPATCHED" && onAcceptEmergency && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onAcceptEmergency(activeEmergency.id)}
+                className="h-9 rounded-full bg-white px-4 text-xs font-semibold text-[#A74238] shadow-sm transition hover:bg-white/90 disabled:opacity-50"
+              >
+                Accept &amp; Head to ER
+              </button>
+            )}
+            {onResolveEmergency && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onResolveEmergency(activeEmergency.id)}
+                className="h-9 rounded-full border border-white/35 bg-white/15 px-4 text-xs font-semibold text-white transition hover:bg-white/25 disabled:opacity-50"
+              >
+                Resolve Emergency &amp; Resume OPD
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Hero "Now Consulting" Spotlight + Up Next Bento */}
+      <div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="saathi-bento flex items-center justify-between gap-4 border-l-4 border-l-[#4F6B52] p-5 lg:col-span-7">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--ok-dot)]" />
+              <span className="num text-[10px] font-semibold uppercase tracking-wider text-[var(--brand)]">
+                Now Consulting · {doctor.room_no}
+              </span>
+              {inRoomSlot?.called_at && (
+                <span className="rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2 py-0.5 num text-[10px] font-semibold text-[var(--brand)]" suppressHydrationWarning>
+                  {formatSla(inRoomSlot.called_at, serverNowMs)} elapsed
+                </span>
+              )}
+            </div>
+            {inRoomSlot && inRoomPatient ? (
+              <div className="mt-1.5 flex flex-wrap items-baseline gap-2.5">
+                <span className="font-editorial text-2xl font-semibold text-[var(--text-1)]">
+                  {inRoomPatient.name}
+                </span>
+                <span className="num text-xs font-semibold text-[var(--text-2)]">
+                  {inRoomPatient.uhid}
+                </span>
+                <span className="rounded-full border border-[var(--line)] bg-[var(--bg-2)] px-2.5 py-0.5 num text-[10px] font-semibold uppercase text-[var(--text-2)]">
+                  {inRoomPatient.preferred_lang} · {inRoomSlot.visit_type}
+                </span>
+              </div>
+            ) : (
+              <div className="mt-1.5 text-sm text-[var(--text-2)]">
+                Room ready — click Complete &amp; Call Next Patient to begin consult
+              </div>
+            )}
+          </div>
+          {inRoomSlot && inRoomPatient && (
+            <button
+              type="button"
+              onClick={() => openChartForSlot(inRoomSlot)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--bg-2)] px-4 py-2 text-xs font-semibold text-[var(--text-1)] transition hover:border-[var(--brand)] hover:bg-[var(--brand-soft)]"
+            >
+              <ClipboardList className="h-3.5 w-3.5 text-[var(--brand)]" />
+              <span>Chart &amp; Report</span>
+            </button>
+          )}
+        </div>
+
+        <div className="saathi-bento flex items-center justify-between gap-3 p-5 lg:col-span-5">
+          <div className="min-w-0">
+            <div className="num text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
+              {selectedWaitingSlot ? "Selected Patient" : "Up Next"} · {waitingSlots.length} waiting
+            </div>
+            {upNextSlot ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <span className="font-editorial text-lg font-semibold text-[var(--text-1)]">
+                  {upNextSlot.patient_name}
+                </span>
+                <span className="num text-xs text-[var(--text-2)]">
+                  {upNextSlot.patient_uhid}
+                </span>
+                <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 num text-[11px] font-semibold text-[var(--brand)]">
+                  {upNextSlot.slot_time}
+                </span>
+              </div>
+            ) : (
+              <div className="mt-1.5 text-xs text-[var(--text-3)]">
+                No further booked patients waiting
+              </div>
+            )}
+          </div>
+          {upNextSlot && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {selectedWaitingSlot && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleCallNextClick(selectedWaitingSlot.id)}
+                  className="saathi-btn-primary rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                >
+                  Call This Patient
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openChartForSlot(upNextSlot)}
+                className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-2)] px-3 py-1.5 text-[11px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)]"
+              >
+                Preview Chart
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -483,207 +535,170 @@ export function DoctorWorkspace({
         </div>
       )}
 
-      {/* Row 2: 12-Col Split */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden lg:grid-cols-12">
-        {/* Col 7: Doctor's OPD Queue */}
-        <section className="surface-card flex min-h-0 flex-col overflow-hidden lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-1)]">
-                {doctor.department} Queue · {doctor.room_no}
-              </h2>
-              <p className="text-xs text-[var(--text-2)]">
-                Click any patient row to open Consultation Notes, Fasting Flags &amp; Final Report
-              </p>
-            </div>
-            {openLabEx[0] && (
-              <button
-                type="button"
-                onClick={() => onAcceptException(openLabEx[0].id)}
-                className="h-8 rounded-lg bg-[var(--brand)] px-3 text-xs font-semibold text-[var(--brand-ink)] transition hover:bg-[var(--brand-hover)]"
+      {/* Band 2: Full-Width Waiting Queue Cards + Band 3: 2-Col 3D Stage & Lab Feed */}
+      <section className="saathi-bento flex w-full flex-col overflow-hidden p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3.5">
+          <div>
+            <h2 className="font-editorial text-lg font-semibold text-[var(--text-1)]">
+              {doctor.department} Waiting Queue · {doctor.room_no}
+            </h2>
+            <p className="text-xs text-[var(--text-2)]">
+              Click any patient card to select, call into room, or open Consultation Notes
+            </p>
+          </div>
+          {openLabEx[0] && (
+            <button
+              type="button"
+              onClick={() => onAcceptException(openLabEx[0].id)}
+              className="saathi-btn-primary h-9 rounded-full px-4 text-xs font-semibold"
+            >
+              Accept Lab Boomerang
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          {mySlots.map((slot, idx) => {
+            const slotPatient = slot.patient_id
+              ? snapshot.patients.find((p) => p.id === slot.patient_id) || null
+              : null;
+            const journey = slot.journey_status || "AT_HOME";
+            const journeyDotColor =
+              journey === "ARRIVED" || journey === "IN_CONSULTATION"
+                ? "bg-[#3DBE8B]"
+                : journey === "EN_ROUTE"
+                  ? "bg-[#2A8C82]"
+                  : journey === "HOLD_EMERGENCY"
+                    ? "bg-[#A9443A]"
+                    : "bg-[#E7A544]";
+            const journeyLabel =
+              journey === "EN_ROUTE"
+                ? `En Route · ${slotPatient?.travel_time_mins ?? 25}m`
+                : journey === "ARRIVED"
+                  ? "Arrived at Clinic"
+                  : journey === "HOLD_EMERGENCY"
+                    ? "Held (Emergency)"
+                    : journey === "IN_CONSULTATION"
+                      ? "In Room"
+                      : journey === "COMPLETED"
+                        ? "Done"
+                        : `At Home (${slot.leave_home_window || "Scheduled"})`;
+            const sev: SemanticStatus =
+              slot.status === "IN_CONSULTATION"
+                ? "OK"
+                : slot.visit_type === "LAB_BOOMERANG"
+                  ? "INFO"
+                  : slot.status === "BOOKED"
+                    ? "WARN"
+                    : "INFO";
+            const selected =
+              slot.status === "IN_CONSULTATION" || slot.id === selectedSlotId;
+
+            return (
+              <div
+                key={`${slot.id}-v${slot.version}-${slot.status}-${journey}`}
+                onClick={() => {
+                  if (WAITING_STATUSES.has(slot.status) && slot.patient_id) {
+                    setSelectedSlotId(slot.id);
+                  } else {
+                    openChartForSlot(slot);
+                  }
+                }}
+                className={`animate-row-enter flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 transition ${
+                  slot.patient_id
+                    ? "cursor-pointer hover:border-[#B6C5B4] hover:bg-[var(--bg-2)]/70"
+                    : "opacity-65"
+                } ${
+                  selected
+                    ? "border-[var(--brand)] bg-[var(--brand-soft)] ring-1 ring-[var(--brand)]/25"
+                    : "border-[var(--line)] bg-[var(--bg-0)]"
+                }`}
               >
-                Accept Lab Boomerang
-              </button>
-            )}
-          </div>
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full num text-xs font-bold ${
+                      selected
+                        ? "bg-[var(--brand)] text-white"
+                        : "border border-[var(--line-strong)] bg-[var(--bg-1)] text-[var(--text-1)]"
+                    }`}
+                  >
+                    #{slot.queue_position ?? idx + 1}
+                  </span>
 
-          <div className="flex-1 overflow-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-[var(--bg-2)]">
-                <tr className="border-b border-[var(--line)] text-[11px] font-semibold text-[var(--text-2)]">
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-2.5 py-2.5">Slot</th>
-                  <th className="px-2.5 py-2.5">Patient &amp; UHID</th>
-                  <th className="px-2.5 py-2.5">Leave-Home Window</th>
-                  <th className="px-2.5 py-2.5">Type / Queue</th>
-                  <th className="px-4 py-2.5 text-right">Chart / Consult</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--line)]">
-                {mySlots.map((slot) => {
-                  const slotPatient = slot.patient_id
-                    ? snapshot.patients.find((p) => p.id === slot.patient_id) || null
-                    : null;
-                  const journey = slot.journey_status || "AT_HOME";
-                  const journeyLabel =
-                    journey === "EN_ROUTE"
-                      ? `En Route · ${slotPatient?.travel_time_mins ?? 25}m`
-                      : journey === "ARRIVED"
-                        ? "Arrived at Clinic"
-                        : journey === "HOLD_EMERGENCY"
-                          ? "Held (Emergency)"
-                          : journey === "IN_CONSULTATION"
-                            ? "In Room"
-                            : journey === "COMPLETED"
-                              ? "Done"
-                              : `At Home (${slot.leave_home_window || "Scheduled"})`;
-                  const sev: SemanticStatus =
-                    slot.status === "IN_CONSULTATION"
-                      ? "OK"
-                      : slot.visit_type === "LAB_BOOMERANG"
-                        ? "INFO"
-                        : slot.status === "BOOKED"
-                          ? "WARN"
-                          : "INFO";
-
-                  return (
-                    <tr
-                      key={`${slot.id}-v${slot.version}-${slot.status}-${journey}`}
-                      onClick={() => {
-                        if (WAITING_STATUSES.has(slot.status) && slot.patient_id) {
-                          setSelectedSlotId(slot.id);
-                        } else {
-                          openChartForSlot(slot);
-                        }
-                      }}
-                      className={`animate-row-enter h-[48px] transition ${
-                        slot.patient_id
-                          ? "cursor-pointer hover:bg-[var(--bg-2)]/70"
-                          : "opacity-70"
-                      } ${
-                        slot.status === "IN_CONSULTATION" || slot.id === selectedSlotId
-                          ? "row-selected"
-                          : ""
-                      }`}
-                    >
-                      <td className="px-4 py-2">
-                        <StatusBadge status={sev} label={slot.status} />
-                      </td>
-                      <td className="px-2.5 py-2 num font-semibold text-[var(--text-1)]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className={`h-2 w-2 rounded-full ${journeyDotColor}`} />
+                      <span className="text-sm font-semibold text-[var(--text-1)]">
+                        {slot.patient_name || "Open Pool"}
+                      </span>
+                      <span className="num text-xs font-semibold text-[var(--text-2)]">
                         {slot.slot_time}
-                      </td>
-                      <td className="px-2.5 py-2">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-[var(--text-1)]">
-                          <span>{slot.patient_name || "Open Pool"}</span>
-                          {slot.patient_id && (
-                            <span
-                              className={`rounded-full border px-2 py-0.5 num text-[9px] font-semibold ${
-                                slotPatient?.bed_id || slot.patient_bed_id
-                                  ? "border-[var(--info-border)] bg-[var(--info-bg)] text-[var(--info)]"
-                                  : journey === "EN_ROUTE" || journey === "ARRIVED"
-                                    ? "border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]"
-                                    : "border-[var(--line)] bg-[var(--bg-2)] text-[var(--text-2)]"
-                              }`}
-                            >
-                              {slotPatient?.bed_id || slot.patient_bed_id
-                                ? `Inpatient · Bed ${slotPatient?.bed_id || slot.patient_bed_id}`
-                                : journey === "EN_ROUTE"
-                                  ? "Outpatient · En Route"
-                                  : journey === "ARRIVED"
-                                    ? "Outpatient · Arrived"
-                                    : journey === "HOLD_EMERGENCY"
-                                      ? "Outpatient · Held"
-                                      : "Outpatient · At Home"}
-                            </span>
-                          )}
-                        </div>
-                        <div className="num text-[10px] text-[var(--text-3)]">
-                          {slot.patient_uhid || "Available for Waitlist"}
-                        </div>
-                      </td>
-                      <td className="px-2.5 py-2 num font-semibold text-[var(--brand)]">
-                        {slot.leave_home_window || "—"}
-                      </td>
-                      <td className="px-2.5 py-2 text-[var(--text-2)]">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>
-                            {slot.queue_position ? `#${slot.queue_position} · ` : ""}
-                            {slot.visit_type}
-                          </span>
-                          {slot.patient_id && (
-                            <span
-                              className={`rounded-full border px-2 py-0.5 num text-[10px] font-semibold ${
-                                journey === "EN_ROUTE"
-                                  ? "border-[var(--info-border)] bg-[var(--info-bg)] text-[var(--info)]"
-                                  : journey === "HOLD_EMERGENCY"
-                                    ? "border-[var(--crit-border)] bg-[var(--crit-bg)] text-[var(--crit)]"
-                                    : journey === "ARRIVED"
-                                      ? "border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]"
-                                      : "border-[var(--line)] bg-[var(--bg-0)] text-[var(--text-2)]"
-                              }`}
-                            >
-                              {journeyLabel}
-                            </span>
-                          )}
-                          {slot.prep_checklist?.wheelchair_needed && (
-                            <span className="rounded-full border border-[var(--warn-border)] bg-[var(--warn-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--warn)]">
-                              Wheelchair Requested
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        {slot.patient_id && (
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openChartForSlot(slot);
-                              }}
-                              className="rounded-lg border border-[var(--line-strong)] bg-[var(--bg-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-1)] hover:border-[var(--brand)]"
-                            >
-                              Chart &amp; Report
-                            </button>
-                            {WAITING_STATUSES.has(slot.status) && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleCallNextClick(slot.id);
-                                  }}
-                                  className="rounded-lg bg-[var(--brand)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-ink)] hover:bg-[var(--brand-hover)] disabled:opacity-50"
-                                >
-                                  Call This Patient Now
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onCompleteConsult(slot.id);
-                                  }}
-                                  className="rounded-lg border border-[var(--line-strong)] bg-[var(--bg-1)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-2)] hover:text-[var(--text-1)]"
-                                >
-                                  Complete
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                      </span>
+                      <StatusBadge status={sev} label={slot.status} />
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-2)]">
+                      <span className="num text-[var(--text-3)]">
+                        {slot.patient_uhid || "Available for Waitlist"}
+                      </span>
+                      <span>· {journeyLabel}</span>
+                      {slot.prep_checklist?.wheelchair_needed && (
+                        <span className="rounded-full border border-[var(--warn-border)] bg-[var(--warn-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--warn)]">
+                          Wheelchair
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
 
-        {/* Col 5: 3D Stage + Real-time Waitlist Sniper & Lab Feed */}
-        <div className="grid min-h-0 grid-rows-[340px_1fr] gap-4 overflow-hidden lg:col-span-5">
-          <section className="surface-card p-3">
+                {slot.patient_id && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openChartForSlot(slot);
+                      }}
+                      className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-1)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-1)] hover:border-[var(--brand)]"
+                    >
+                      Chart &amp; Report
+                    </button>
+                    {WAITING_STATUSES.has(slot.status) && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCallNextClick(slot.id);
+                          }}
+                          className="saathi-btn-primary rounded-full px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
+                        >
+                          Call This Patient Now
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCompleteConsult(slot.id);
+                          }}
+                          className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-2)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-2)] hover:text-[var(--text-1)]"
+                        >
+                          Complete
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Band 3: Spacious 2-Col 3D Stage + Real-time Waitlist Sniper & Lab Feed */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <section className="saathi-bento min-h-[400px] overflow-hidden p-5 xl:col-span-7">
+          <div className="h-[360px] w-full overflow-hidden rounded-2xl border border-[var(--line)]">
             <SaathiAgentStage
               snapshot={snapshot}
               layout="twin"
@@ -695,44 +710,44 @@ export function DoctorWorkspace({
               replanStats={replanStats}
               themeMode={themeMode}
             />
-          </section>
+          </div>
+        </section>
 
-          <section className="surface-card flex min-h-0 flex-col overflow-hidden p-4">
-            <div className="mb-2.5 flex items-center justify-between border-b border-[var(--line)] pb-2">
-              <span className="text-sm font-semibold text-[var(--text-1)]">
-                Live Waitlist &amp; Lab Feed
-              </span>
-              <span className="num text-[11px] text-[var(--text-3)]">
-                {snipeNotices.length} fills · {myExceptions.length} updates
-              </span>
-            </div>
-            <div className="flex-1 space-y-2 overflow-y-auto">
-              {myExceptions.map((exc) => (
-                <div
-                  key={`${exc.id}-${exc.status}`}
-                  className="animate-row-enter flex items-start justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg-0)] p-3"
-                >
-                  <div>
-                    <StatusBadge status={exc.severity} label={exc.kind.replace(/_/g, " ")} />
-                    <div className="mt-1.5 text-xs font-semibold text-[var(--text-1)]">
-                      {exc.title}
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-[var(--text-2)]">{exc.summary}</p>
+        <section className="saathi-bento flex flex-col p-6 xl:col-span-5">
+          <div className="mb-3 flex items-center justify-between border-b border-[var(--line)] pb-2.5">
+            <span className="font-editorial text-base font-semibold text-[var(--text-1)]">
+              Live Waitlist &amp; Lab Feed
+            </span>
+            <span className="num text-[11px] text-[var(--text-3)]">
+              {snipeNotices.length} fills · {myExceptions.length} updates
+            </span>
+          </div>
+          <div className="space-y-3">
+            {myExceptions.map((exc) => (
+              <div
+                key={`${exc.id}-${exc.status}`}
+                className="animate-row-enter flex items-start justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--bg-0)] p-3.5"
+              >
+                <div>
+                  <StatusBadge status={exc.severity} label={exc.kind.replace(/_/g, " ")} />
+                  <div className="mt-1.5 text-xs font-semibold text-[var(--text-1)]">
+                    {exc.title}
                   </div>
-                  {exc.kind === "LAB_BOOMERANG" && exc.status === "OPEN" && (
-                    <button
-                      type="button"
-                      onClick={() => onAcceptException(exc.id)}
-                      className="shrink-0 rounded-lg bg-[var(--brand)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-ink)]"
-                    >
-                      Accept
-                    </button>
-                  )}
+                  <p className="mt-0.5 text-[11px] text-[var(--text-2)]">{exc.summary}</p>
                 </div>
-              ))}
-            </div>
-          </section>
-        </div>
+                {exc.kind === "LAB_BOOMERANG" && exc.status === "OPEN" && (
+                  <button
+                    type="button"
+                    onClick={() => onAcceptException(exc.id)}
+                    className="saathi-btn-primary shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold"
+                  >
+                    Accept
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
 
       {/* Consultation Notes & Final Report Dialog */}
@@ -771,6 +786,7 @@ export function NurseWorkspace({
   onAck,
   onResolve,
   onEscalate,
+  onRebindBed,
 }: {
   snapshot: Snapshot;
   nowMs: number;
@@ -788,9 +804,24 @@ export function NurseWorkspace({
   onAck: (id: string) => void;
   onResolve: (id: string) => void;
   onEscalate: (id: string) => void;
+  onRebindBed?: (payload: {
+    device_id: string;
+    bed_id: string;
+    new_patient_id: number | null;
+  }) => void;
 }) {
   const serverNowMs = nowMs + clockOffsetMs;
   const gateway = snapshot.devices.find((d) => d.device_type === "WARD_GATEWAY");
+  const controllers = snapshot.devices.filter(
+    (d) => d.device_type === "PATIENT_CONTROLLER"
+  );
+  const [rebindDeviceId, setRebindDeviceId] = useState(
+    controllers[0]?.device_id || "Patient_Controller_01"
+  );
+  const [rebindBedId, setRebindBedId] = useState(controllers[0]?.bed_id || "102");
+  const [rebindPatientId, setRebindPatientId] = useState<string>(
+    controllers[0]?.patient_id ? String(controllers[0].patient_id) : ""
+  );
 
   const sortedRequests = useMemo(() => {
     return [...snapshot.assistance_requests].sort((a, b) => {
@@ -813,181 +844,194 @@ export function NurseWorkspace({
   const ackedCount = sortedRequests.filter((r) => r.status === "ACKNOWLEDGED").length;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
-      <div className="grid shrink-0 grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="surface-card flex h-[84px] items-center justify-between px-4">
+    <div className="animate-fade-up flex w-full flex-col space-y-8">
+      {/* Role Banner Strip */}
+      <section className="saathi-bento flex flex-wrap items-center justify-between gap-4 p-6">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand)]">
+            <BedDouble className="h-5 w-5" />
+          </span>
           <div>
-            <div className="text-[11px] font-medium text-[var(--text-2)]">
-              Pending Bedside Calls
-            </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-3)]">
-              Ward 2 active alerts
-            </div>
+            <h1 className="font-editorial text-xl font-semibold text-[var(--text-1)]">
+              Ward 2 &amp; CareBridge Telemetry Board
+            </h1>
+            <p className="text-xs text-[var(--text-2)]">
+              Nurse Priya Nair · Ward 2 · NPO fasting alerts pinned at top
+            </p>
           </div>
-          <div className="num text-2xl font-semibold text-[var(--warn)]">{openCalls}</div>
+        </div>
+        <div className="flex items-center gap-2">
+          <StatusBadge status={npoAlerts > 0 ? "CRIT" : "OK"} label={npoAlerts > 0 ? `${npoAlerts} NPO HOLD` : "ALL SAFE"} />
+          <StatusBadge status={openCalls > 0 ? "WARN" : "OK"} label={`${openCalls} ACTIVE CALLS`} />
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="saathi-bento saathi-bento-hover relative overflow-hidden p-4">
+          <span className="absolute inset-x-0 top-0 h-1 bg-[var(--accent-amber)]" />
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-2)]">
+            Pending Bedside Calls
+          </div>
+          <div className="saathi-kpi-num mt-1.5 text-3xl text-[var(--warn)]">{openCalls}</div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-3)]">
+            Ward 2 active alerts
+          </div>
         </div>
 
-        <div className="surface-card flex h-[84px] items-center justify-between px-4">
-          <div>
-            <div className="text-[11px] font-medium text-[var(--text-2)]">
-              Fasting NPO Alerts
-            </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-3)]">
-              Pinned at top
-            </div>
+        <div className="saathi-bento saathi-bento-hover relative overflow-hidden p-4">
+          <span className="absolute inset-x-0 top-0 h-1 bg-[var(--danger)]" />
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-2)]">
+            Fasting NPO Alerts
           </div>
-          <div className="num text-2xl font-semibold text-[var(--crit)]">{npoAlerts}</div>
+          <div className="saathi-kpi-num mt-1.5 text-3xl text-[var(--crit)]">{npoAlerts}</div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-3)]">
+            Pinned strictly to Nurse
+          </div>
         </div>
 
-        <div className="surface-card flex h-[84px] items-center justify-between px-4">
-          <div>
-            <div className="text-[11px] font-medium text-[var(--text-2)]">
-              In Progress (Acked)
-            </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-3)]">
-              Ready to mark resolved
-            </div>
+        <div className="saathi-bento saathi-bento-hover relative overflow-hidden p-4">
+          <span className="absolute inset-x-0 top-0 h-1 bg-[var(--brand)]" />
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-2)]">
+            In Progress (Acked)
           </div>
-          <div className="num text-2xl font-semibold text-[var(--info)]">{ackedCount}</div>
+          <div className="saathi-kpi-num mt-1.5 text-3xl text-[var(--info)]">{ackedCount}</div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-3)]">
+            Ready to mark resolved
+          </div>
         </div>
 
-        <div className="surface-card flex h-[84px] items-center justify-between px-4">
-          <div>
-            <div className="text-[11px] font-medium text-[var(--text-2)]">
-              Gateway Hardware
-            </div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-3)]">
-              USB {snapshot.links.USB} · Mesh {snapshot.links["ESP-NOW"]}
-            </div>
+        <div className="saathi-bento saathi-bento-hover relative overflow-hidden p-4">
+          <span className="absolute inset-x-0 top-0 h-1 bg-[var(--ok)]" />
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-2)]">
+            Gateway Hardware
           </div>
-          <div className="num text-base font-semibold text-[var(--ok)]">
+          <div className="saathi-kpi-num mt-1.5 text-2xl text-[var(--ok)]">
             {gateway?.buzzer_active ? "BUZZING" : "READY"}
+          </div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-3)]">
+            USB {snapshot.links.USB} · Mesh {snapshot.links["ESP-NOW"]}
           </div>
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden lg:grid-cols-12">
-        <section className="surface-card flex min-h-0 flex-col overflow-hidden lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-1)]">
-                Ward 2 CareBridge Queue (NPO Alerts Pinned)
-              </h2>
-              <p className="text-xs text-[var(--text-2)]">
-                1-click Acknowledge, Mark Resolved, or Escalate bedside calls
-              </p>
-            </div>
+      {/* Band 2: Full-Width 2-Col Spacious CareBridge Request Cards */}
+      <section className="saathi-bento flex w-full flex-col p-6">
+        <div className="mb-4 flex items-center justify-between border-b border-[var(--line)] pb-3.5">
+          <div>
+            <h2 className="font-editorial text-lg font-semibold text-[var(--text-1)]">
+              Priority CareBridge Request Cards
+            </h2>
+            <p className="text-xs text-[var(--text-2)]">
+              1-click Acknowledge → Mark Resolved → Escalate bedside calls
+            </p>
           </div>
+        </div>
 
-          <div className="flex-1 overflow-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-[var(--bg-2)]">
-                <tr className="border-b border-[var(--line)] text-[11px] font-semibold text-[var(--text-2)]">
-                  <th className="px-4 py-2.5">Bed</th>
-                  <th className="px-2.5 py-2.5">Request &amp; Safety</th>
-                  <th className="px-2.5 py-2.5">Status</th>
-                  <th className="px-2.5 py-2.5">SLA</th>
-                  <th className="px-4 py-2.5 text-right">Nurse Triage</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--line)]">
-                {sortedRequests.map((req) => {
-                  const sev: SemanticStatus =
-                    req.status === "ESCALATED" || req.clinical_warning
-                      ? "CRIT"
-                      : req.status === "DELIVERED"
-                        ? "WARN"
-                        : req.status === "ACKNOWLEDGED"
-                          ? "INFO"
-                          : "OK";
-                  const isSelected = selectedRequest?.id === req.id;
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {sortedRequests.map((req) => {
+              const sev: SemanticStatus =
+                req.status === "ESCALATED" || req.clinical_warning
+                  ? "CRIT"
+                  : req.status === "DELIVERED"
+                    ? "WARN"
+                    : req.status === "ACKNOWLEDGED"
+                      ? "INFO"
+                      : "OK";
+              const isSelected = selectedRequest?.id === req.id;
+              const stripeCls =
+                sev === "CRIT"
+                  ? "border-l-4 border-l-[#A9443A]"
+                  : sev === "WARN"
+                    ? "border-l-4 border-l-[#E7A544]"
+                    : "border-l-4 border-l-[#516B53]";
 
-                  return (
-                    <tr
-                      key={`${req.id}-${req.status}-${req.retry_count}`}
-                      onClick={() => onSelectRequest(req)}
-                      className={`animate-row-enter h-[48px] cursor-pointer transition ${
-                        isSelected ? "row-selected" : "hover:bg-[var(--bg-2)]/70"
-                      }`}
-                    >
-                      <td className="px-4 py-2">
-                        <span className="rounded-md border border-[var(--line)] bg-[var(--bg-0)] px-2 py-0.5 num font-semibold text-[var(--text-1)]">
-                          Bed {req.bed_id}
+              return (
+                <div
+                  key={`${req.id}-${req.status}-${req.retry_count}`}
+                  onClick={() => onSelectRequest(req)}
+                  className={`animate-row-enter cursor-pointer rounded-2xl border p-4 transition ${stripeCls} ${
+                    isSelected
+                      ? "border-[var(--brand)] bg-[var(--brand-soft)] ring-1 ring-[var(--brand)]/25"
+                      : "border-[var(--line)] bg-[var(--bg-0)] hover:border-[#B6C5B4] hover:bg-[var(--bg-2)]/70"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-1)] px-2.5 py-0.5 num text-[11px] font-bold text-[var(--text-1)]">
+                        BED {req.bed_id}
+                      </span>
+                      <span className="text-sm font-semibold text-[var(--text-1)]">
+                        {req.request_type}
+                      </span>
+                      {req.routed_reason === "NURSE NPO" && (
+                        <span className="rounded-full border border-[var(--crit-border)] bg-[var(--crit-bg)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--crit)]">
+                          NURSE NPO · Fasting
                         </span>
-                      </td>
-                      <td className="px-2.5 py-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-[var(--text-1)]">
-                            {req.request_type}
-                          </span>
-                          {req.routed_reason === "NURSE NPO" && (
-                            <span className="rounded-full border border-[var(--crit-border)] bg-[var(--crit-bg)] px-2 py-0.2 text-[10px] font-semibold text-[var(--crit)]">
-                              NURSE NPO · Fasting
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-[var(--text-3)]">
-                          {req.patient_name || "Unbound"} · {req.source}
-                        </div>
-                      </td>
-                      <td className="px-2.5 py-2">
-                        <StatusBadge status={sev} label={req.status} />
-                      </td>
-                      <td className="px-2.5 py-2 num font-semibold text-[var(--text-1)]" suppressHydrationWarning>
-                        {req.status === "RESOLVED"
-                          ? "Done"
-                          : formatSla(req.created_at, serverNowMs)}
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {(req.status === "DELIVERED" || req.status === "ESCALATED") && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onAck(req.id);
-                              }}
-                              className="rounded-lg bg-[var(--brand)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--brand-ink)]"
-                            >
-                              Acknowledge
-                            </button>
-                          )}
-                          {req.status === "ACKNOWLEDGED" && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onResolve(req.id);
-                              }}
-                              className="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ok)]"
-                            >
-                              Mark Resolved
-                            </button>
-                          )}
-                          {req.status !== "RESOLVED" && req.status !== "ESCALATED" && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onEscalate(req.id);
-                              }}
-                              className="rounded-lg border border-[var(--crit-border)] bg-[var(--crit-bg)] px-2 py-1.5 text-[11px] font-semibold text-[var(--crit)]"
-                            >
-                              Escalate
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                      )}
+                      <StatusBadge status={sev} label={req.status} />
+                    </div>
+                    <span className="num text-xs font-semibold text-[var(--text-1)]" suppressHydrationWarning>
+                      {req.status === "RESOLVED"
+                        ? "Done"
+                        : formatSla(req.created_at, serverNowMs)}
+                    </span>
+                  </div>
 
-        <div className="grid min-h-0 grid-rows-[340px_1fr] gap-4 overflow-hidden lg:col-span-5">
-          <section className="surface-card p-3">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] text-[var(--text-2)]">
+                      {req.patient_name || "Unbound"} · {req.source} · Ack:{" "}
+                      <span className="num font-medium">{req.ack_origin || "pending"}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(req.status === "DELIVERED" || req.status === "ESCALATED") && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAck(req.id);
+                          }}
+                          className="saathi-btn-primary rounded-full px-3 py-1 text-[11px] font-semibold"
+                        >
+                          1. Acknowledge
+                        </button>
+                      )}
+                      {req.status === "ACKNOWLEDGED" && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onResolve(req.id);
+                          }}
+                          className="rounded-full border border-[var(--ok-border)] bg-[var(--ok-bg)] px-3 py-1 text-[11px] font-semibold text-[var(--ok)] transition hover:opacity-90"
+                        >
+                          2. Mark Resolved
+                        </button>
+                      )}
+                      {req.status !== "RESOLVED" && req.status !== "ESCALATED" && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEscalate(req.id);
+                          }}
+                          className="rounded-full border border-[var(--crit-border)] bg-[var(--crit-bg)] px-3 py-1 text-[11px] font-semibold text-[var(--crit)] transition hover:opacity-90"
+                        >
+                          Escalate
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+      </section>
+
+      {/* Band 3: Spacious Hardware OLED Mirror + 3D Twin Side-by-Side */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <section className="saathi-bento min-h-[400px] overflow-hidden p-5 xl:col-span-7">
+          <div className="h-[360px] w-full overflow-hidden rounded-2xl border border-[var(--line)]">
             <SaathiAgentStage
               snapshot={snapshot}
               layout="twin"
@@ -1000,9 +1044,10 @@ export function NurseWorkspace({
               themeMode={themeMode}
               onSelectNode={onSelectNode}
             />
-          </section>
+          </div>
+        </section>
 
-          <section className="surface-card flex flex-col justify-between gap-3 overflow-y-auto p-4">
+        <section className="saathi-bento flex flex-col justify-between gap-4 p-6 xl:col-span-5">
             <MiniGatewayOled
               line1={gateway?.oled_line1 || "WARD 2 GATEWAY"}
               line2={gateway?.oled_line2 || "LINK: UP"}
@@ -1020,8 +1065,61 @@ export function NurseWorkspace({
                 </div>
               </div>
             )}
+
+            {onRebindBed && controllers.length > 0 && (
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-0)] p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-1)]">
+                  <Cpu className="h-3.5 w-3.5 text-[var(--brand)]" />
+                  <span>Quick Device-to-Bed Rebind</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <select
+                    value={rebindDeviceId}
+                    onChange={(e) => setRebindDeviceId(e.target.value)}
+                    className="h-8 rounded-lg border border-[var(--line-strong)] bg-[var(--bg-1)] px-2 num text-[11px] text-[var(--text-1)]"
+                  >
+                    {controllers.map((c) => (
+                      <option key={c.device_id} value={c.device_id}>
+                        {c.device_id}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={rebindBedId}
+                    onChange={(e) => setRebindBedId(e.target.value)}
+                    placeholder="Bed"
+                    className="h-8 rounded-lg border border-[var(--line-strong)] bg-[var(--bg-1)] px-2 num text-[11px] text-[var(--text-1)]"
+                  />
+                  <select
+                    value={rebindPatientId}
+                    onChange={(e) => setRebindPatientId(e.target.value)}
+                    className="h-8 rounded-lg border border-[var(--line-strong)] bg-[var(--bg-1)] px-2 text-[11px] text-[var(--text-1)]"
+                  >
+                    <option value="">Unbound</option>
+                    {snapshot.patients.map((p) => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRebindBed({
+                      device_id: rebindDeviceId,
+                      bed_id: rebindBedId.trim() || "102",
+                      new_patient_id: rebindPatientId ? Number(rebindPatientId) : null,
+                    })
+                  }
+                  className="mt-2 h-7 w-full rounded-lg bg-[var(--brand)] text-[11px] font-semibold text-white transition hover:bg-[var(--brand-hover)]"
+                >
+                  Apply Bed Rebind
+                </button>
+              </div>
+            )}
           </section>
-        </div>
       </div>
     </div>
   );
@@ -1030,6 +1128,143 @@ export function NurseWorkspace({
 /* -------------------------------------------------------------------------- */
 /*                  PATIENT WORKSPACE — STRICT TWO-VIEW SPLIT                 */
 /* -------------------------------------------------------------------------- */
+
+function PatientBillCard({
+  patient,
+  latestSeq,
+}: {
+  patient: Patient;
+  latestSeq: number;
+}) {
+  const [bill, setBill] = useState<PatientBill | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [paidMsg, setPaidMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    saathiServerApi
+      .getFinanceSummary()
+      .then((res) => {
+        if (cancelled) return;
+        const matched =
+          res.bills.find(
+            (b) => b.patient_id === patient.id || b.uhid === patient.uhid
+          ) || null;
+        setBill(matched);
+      })
+      .catch(() => {
+        // non-blocking when offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [patient.id, patient.uhid, latestSeq]);
+
+  if (!bill) return null;
+
+  const fmt = (n: number) => `₹${new Intl.NumberFormat("en-IN").format(n)}`;
+  const tone =
+    bill.status === "PAID"
+      ? "border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]"
+      : bill.status === "PARTIAL"
+        ? "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn)]"
+        : "border-[var(--crit-border)] bg-[var(--crit-bg)] text-[var(--danger)]";
+
+  const handlePayUpi = async () => {
+    if (bill.balance_inr <= 0) return;
+    setPaying(true);
+    setPaidMsg(null);
+    try {
+      const res = await saathiServerApi.payBill(bill.id, {
+        amount_inr: bill.balance_inr,
+        payment_method: "UPI",
+        op_id: makeOpId("patupi"),
+      });
+      const updated =
+        res.bills.find((b) => b.id === bill.id) || null;
+      if (updated) setBill(updated);
+      setPaidMsg(`Paid ${fmt(bill.balance_inr)} via UPI`);
+    } catch {
+      setPaidMsg("Unable to process payment right now");
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  return (
+    <section className="saathi-bento p-5 print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand)]">
+            <Receipt className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="font-editorial text-base font-semibold text-[var(--text-1)]">
+              My Visit Bill
+            </h3>
+            <p className="num text-[11px] text-[var(--text-3)]">
+              {bill.uhid} · {bill.visit_type}
+            </p>
+          </div>
+        </div>
+        <span
+          className={`inline-flex items-center rounded-full border px-3 py-0.5 num text-[11px] font-semibold ${tone}`}
+        >
+          {bill.status}
+        </span>
+      </div>
+
+      <div className="mt-3 space-y-1.5">
+        {bill.items.map((item, idx) => (
+          <div
+            key={`${bill.id}-line-${idx}`}
+            className="flex items-center justify-between text-xs"
+          >
+            <span className="text-[var(--text-2)]">{item.label}</span>
+            <span className="num font-semibold text-[var(--text-1)]">
+              {fmt(item.amount_inr)}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg-2)] px-4 py-3">
+        <div>
+          <div className="text-[11px] text-[var(--text-2)]">
+            Total {fmt(bill.total_inr)} · Paid {fmt(bill.paid_inr)}
+          </div>
+          <div className="font-editorial text-lg font-bold text-[var(--text-1)]">
+            {bill.balance_inr > 0
+              ? `Balance Due: ${fmt(bill.balance_inr)}`
+              : "Settled in Full"}
+          </div>
+          {paidMsg && (
+            <div className="mt-0.5 text-[11px] font-medium text-[var(--ok)]">
+              {paidMsg}
+            </div>
+          )}
+        </div>
+
+        {bill.balance_inr > 0 ? (
+          <button
+            type="button"
+            disabled={paying}
+            onClick={handlePayUpi}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--brand)] px-5 text-xs font-semibold text-[var(--brand-ink)] transition hover:bg-[var(--brand-hover)] disabled:opacity-50"
+          >
+            <IndianRupee className="h-3.5 w-3.5" />
+            <span>{paying ? "Processing..." : `Pay ${fmt(bill.balance_inr)} via UPI`}</span>
+          </button>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ok-border)] bg-[var(--bg-1)] px-3 py-1 text-xs font-semibold text-[var(--ok)]">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>Paid ({bill.payment_method})</span>
+          </span>
+        )}
+      </div>
+    </section>
+  );
+}
 
 interface PatientWorkspaceProps {
   user: AuthUser;
@@ -1078,6 +1313,8 @@ interface PatientWorkspaceProps {
   ) => void;
   onMarkNotificationRead: (notifId: string) => void;
   onOpenVoice: () => void;
+  onApplySnapshot?: (next: Snapshot) => void;
+  onNotice?: (status: SemanticStatus, text: string) => void;
 }
 
 function NotificationTray({
@@ -1161,6 +1398,8 @@ export function AtHomeOutpatientView({
   onBookAppointment,
   onMarkNotificationRead,
   onOpenVoice,
+  onApplySnapshot,
+  onNotice,
 }: {
   user: AuthUser;
   patient: Patient;
@@ -1175,8 +1414,12 @@ export function AtHomeOutpatientView({
   onBookAppointment?: PatientWorkspaceProps["onBookAppointment"];
   onMarkNotificationRead: (notifId: string) => void;
   onOpenVoice: () => void;
+  onApplySnapshot?: (next: Snapshot) => void;
+  onNotice?: (status: SemanticStatus, text: string) => void;
 }) {
   const reportSectionRef = useRef<HTMLDivElement>(null);
+  const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
   const [bookingDoctorId, setBookingDoctorId] = useState<number | undefined>(undefined);
   const [bookingDoctors, setBookingDoctors] = useState<
     { id: number; name: string; department: string; room_no: string; ewma_consult_mins: number }[]
@@ -1187,7 +1430,11 @@ export function AtHomeOutpatientView({
       s.patient_id === patient.id &&
       (s.status === "BOOKED" || s.status === "IN_CONSULTATION")
   );
-  const activeSlot = mySlots[0] || (portalState?.appointment as OpdSlot | null) || null;
+  const activeSlot =
+    mySlots.find((s) => s.id === selectedSlotId) ||
+    mySlots[0] ||
+    (portalState?.appointment as OpdSlot | null) ||
+    null;
 
   useEffect(() => {
     if (activeSlot) return;
@@ -1284,9 +1531,9 @@ export function AtHomeOutpatientView({
             : "Outpatient · At Home";
 
   return (
-    <div className="mx-auto h-full max-w-5xl space-y-4 overflow-y-auto pb-6 pr-1">
+    <div className="animate-fade-up mx-auto w-full max-w-6xl space-y-8">
       {/* Header Badge */}
-      <section className="surface-card flex flex-wrap items-center justify-between gap-4 p-5 print:hidden">
+      <section className="saathi-bento flex flex-wrap items-center justify-between gap-4 p-5 print:hidden">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ok-border)] bg-[var(--ok-bg)] px-3 py-0.5 num text-[11px] font-semibold text-[var(--ok)]">
@@ -1297,7 +1544,7 @@ export function AtHomeOutpatientView({
               {patient.uhid || user.uhid}
             </span>
           </div>
-          <h2 className="mt-2.5 text-lg font-semibold text-[var(--text-1)]">
+          <h2 className="font-editorial mt-2.5 text-2xl font-semibold text-[var(--text-1)]">
             Namaste, {patient.name || user.name}
           </h2>
           <p className="mt-0.5 text-xs text-[var(--text-2)]">
@@ -1306,15 +1553,53 @@ export function AtHomeOutpatientView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenVoice}
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-4 text-xs font-semibold text-[var(--brand)] transition hover:opacity-90"
-        >
-          <Mic className="h-4 w-4" />
-          <span>Speak with SAATHI Voice (EN / HI / KN / TE)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setBookModalOpen(true)}
+            className="saathi-btn-primary inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold"
+          >
+            <CalendarPlus className="h-4 w-4" />
+            <span>Book Appointment</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenVoice}
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-4 text-xs font-semibold text-[var(--brand)] transition hover:opacity-90"
+          >
+            <Mic className="h-4 w-4" />
+            <span>Speak with SAATHI Voice (EN / HI / KN / TE)</span>
+          </button>
+        </div>
       </section>
+
+      {/* Boarding-Pass Appointment Selector Strip */}
+      {mySlots.length > 0 && (
+        <section className="saathi-bento flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 print:hidden">
+          <div className="font-editorial text-sm font-semibold text-[var(--text-1)]">
+            My Appointments ({mySlots.length})
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {mySlots.map((slot) => {
+              const selected = activeSlot?.id === slot.id;
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  onClick={() => setSelectedSlotId(slot.id)}
+                  className={`rounded-full border px-3.5 py-1 num text-[11px] font-semibold transition ${
+                    selected
+                      ? "border-[var(--brand)] bg-[var(--brand)] text-white shadow-sm"
+                      : "border-[var(--line)] bg-[var(--bg-2)] text-[var(--text-2)] hover:text-[var(--text-1)]"
+                  }`}
+                >
+                  {slot.slot_time} · {slot.doctor_name} ({slot.department})
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Live OPD Notifications */}
       <NotificationTray
@@ -1417,133 +1702,159 @@ export function AtHomeOutpatientView({
         </section>
       )}
 
-      {/* Real Leaflet Arrival Map (Always visible unless ARRIVED or IN_CONSULTATION) */}
-      <div className="print:hidden">
-        {isCheckedIn ? (
-          <section className="surface-card flex flex-wrap items-center justify-between gap-4 border-[var(--ok-border)] bg-[var(--ok-bg)] p-5">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--ok)]">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>
+      {/* Band 1/2: Wide Hero Bengaluru Arrival Map + Leave-By/Checklist Panel (xl:grid-cols-12 gap-6) */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 print:hidden">
+        <div className="xl:col-span-8">
+          {isCheckedIn ? (
+            <section className="saathi-bento flex min-h-[420px] flex-wrap items-center justify-between gap-4 border-[var(--ok-border)] bg-[var(--ok-bg)] p-6">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--ok)]">
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>
+                    {activeSlot?.status === "IN_CONSULTATION"
+                      ? `Consultation Active · ${activeDoctor?.room_no || "Consult 1"}`
+                      : `Checked In at Clinic — Waiting for ${activeDoctor?.room_no || "Consult 1"}`}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm font-medium text-[var(--text-1)]">
                   {activeSlot?.status === "IN_CONSULTATION"
-                    ? `Consultation Active · ${activeDoctor?.room_no || "Consult 1"}`
-                    : `Checked In at Clinic — Waiting for ${activeDoctor?.room_no || "Consult 1"}`}
+                    ? `${activeDoctor?.name || "Doctor"} is ready for you now.`
+                    : `You are checked in with ${activeDoctor?.name || "your doctor"}. Please relax in the reception lounge.`}
+                </p>
+              </div>
+              {activeSlot?.slot_time && (
+                <span className="rounded-full border border-[var(--ok-border)] bg-[var(--bg-1)] px-3.5 py-1.5 num text-xs font-semibold text-[var(--ok)]">
+                  Slot {activeSlot.slot_time}
+                </span>
+              )}
+            </section>
+          ) : (
+            <div className="relative min-h-[420px] overflow-hidden rounded-3xl border border-[#CFD8CE] bg-[var(--bg-1)] shadow-lg">
+              <div className="pointer-events-none relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-1)]/90 px-5 py-3 backdrop-blur-md">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-3 py-1 num text-[11px] font-semibold text-[var(--brand)]">
+                    {patient.location_label || "Yelahanka"} ·{" "}
+                    {patient.travel_distance_km ?? 6.2} km
+                  </span>
+                  <span className="rounded-full border border-[var(--line)] bg-[var(--bg-2)] px-3 py-1 num text-[11px] font-semibold text-[var(--text-1)]">
+                    ~{patient.travel_time_mins ?? 24}m ETA ({patient.traffic_level || "MODERATE"})
+                  </span>
+                </div>
+                <div className="rounded-2xl border border-[#E7A544]/60 bg-[#FAF6EC]/95 px-3.5 py-1.5 ring-2 ring-[#E7A544]/20">
+                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-[#9A6414]">
+                    Recommended Leave-By
+                  </span>
+                  <span className="saathi-kpi-num text-base text-[#1F2720]">
+                    {activeSlot?.leave_home_window || "Next 15m Window"}
+                  </span>
+                </div>
+              </div>
+
+              <PatientArrivalMap
+                patient={patient}
+                slot={activeSlot}
+                doctor={activeDoctor}
+                queueAhead={queueAhead}
+                nowMs={nowMs}
+                clockOffsetMs={clockOffsetMs}
+                busy={busy}
+                onUpdateTravel={(payload) => onUpdateTravel(patient.id, payload)}
+                onJourneyAction={
+                  onJourneyAction
+                    ? (action) =>
+                        onJourneyAction(patient.id, {
+                          action,
+                          delay_mins: action === "RUNNING_LATE" ? 15 : undefined,
+                        })
+                    : undefined
+                }
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Right 4-Col: Leave-By / Pre-Visit Checklist */}
+        <div className="flex flex-col gap-6 xl:col-span-4">
+          {onUpdateChecklist && (
+            <section className="saathi-bento flex-1 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-editorial text-base font-semibold text-[var(--text-1)]">
+                    Before You Leave Home
+                  </h3>
+                  <p className="text-xs text-[var(--text-2)]">
+                    Syncs directly with {activeDoctor?.name || "Dr. Kavitha Rao"} and OPD Gate.
+                  </p>
+                </div>
+                <span className="rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2.5 py-0.5 num text-[11px] font-semibold text-[var(--brand)]">
+                  {[
+                    currentChecklist.fasting_done,
+                    currentChecklist.reports_ready,
+                    currentChecklist.wheelchair_needed,
+                  ].filter(Boolean).length}
+                  /3 Ready
                 </span>
               </div>
-              <p className="mt-1 text-sm font-medium text-[var(--text-1)]">
-                {activeSlot?.status === "IN_CONSULTATION"
-                  ? `${activeDoctor?.name || "Doctor"} is ready for you now.`
-                  : `You are checked in with ${activeDoctor?.name || "your doctor"}. Please relax in the reception lounge.`}
-              </p>
-            </div>
-            {activeSlot?.slot_time && (
-              <span className="rounded-full border border-[var(--ok-border)] bg-[var(--bg-1)] px-3 py-1 num text-xs font-semibold text-[var(--ok)]">
-                Slot {activeSlot.slot_time}
-              </span>
-            )}
-          </section>
-        ) : (
-          <PatientArrivalMap
-            patient={patient}
-            slot={activeSlot}
-            doctor={activeDoctor}
-            queueAhead={queueAhead}
-            nowMs={nowMs}
-            clockOffsetMs={clockOffsetMs}
-            busy={busy}
-            onUpdateTravel={(payload) => onUpdateTravel(patient.id, payload)}
-            onJourneyAction={
-              onJourneyAction
-                ? (action) =>
-                    onJourneyAction(patient.id, {
-                      action,
-                      delay_mins: action === "RUNNING_LATE" ? 15 : undefined,
-                    })
-                : undefined
-            }
-          />
-        )}
+
+              <div className="mt-4 space-y-3">
+                {[
+                  {
+                    key: "fasting_done" as const,
+                    title: "Prep / Fasting Done",
+                    sub: "Confirms pre-visit instructions",
+                  },
+                  {
+                    key: "reports_ready" as const,
+                    title: "Reports Ready",
+                    sub: "Prior scans & prescriptions packed",
+                  },
+                  {
+                    key: "wheelchair_needed" as const,
+                    title: "Request Wheelchair at Gate",
+                    sub: "Dispatches OPD gate attendant",
+                  },
+                ].map((item) => {
+                  const checked = Boolean(currentChecklist[item.key]);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        onUpdateChecklist(patient.id, {
+                          fasting_done: Boolean(currentChecklist.fasting_done),
+                          reports_ready: Boolean(currentChecklist.reports_ready),
+                          wheelchair_needed: Boolean(currentChecklist.wheelchair_needed),
+                          [item.key]: !checked,
+                        })
+                      }
+                      className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
+                        checked
+                          ? "border-[var(--brand-border)] bg-[var(--brand-soft)]"
+                          : "border-[var(--line)] bg-[var(--bg-0)] hover:border-[var(--line-strong)]"
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                          checked
+                            ? "border-[var(--brand)] bg-[var(--brand)] text-[var(--brand-ink)]"
+                            : "border-[var(--line-strong)] bg-[var(--bg-1)]"
+                        }`}
+                      >
+                        {checked && <Check className="h-3 w-3" />}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[var(--text-1)]">{item.title}</div>
+                        <div className="mt-0.5 text-[11px] text-[var(--text-2)]">{item.sub}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
       </div>
-
-      {/* Before You Leave Home Checklist */}
-      {onUpdateChecklist && (
-        <section className="surface-card p-4 print:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-[var(--text-1)]">
-                Before You Leave Home · Pre-Visit Checklist
-              </h3>
-              <p className="text-xs text-[var(--text-2)]">
-                Syncs directly with {activeDoctor?.name || "Dr. Kavitha Rao"} and OPD Gate attendants.
-              </p>
-            </div>
-            <span className="rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2.5 py-0.5 num text-[11px] font-semibold text-[var(--brand)]">
-              {[
-                currentChecklist.fasting_done,
-                currentChecklist.reports_ready,
-                currentChecklist.wheelchair_needed,
-              ].filter(Boolean).length}
-              /3 Ready
-            </span>
-          </div>
-
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            {[
-              {
-                key: "fasting_done" as const,
-                title: "Prep / Fasting Done",
-                sub: "Confirms pre-visit instructions",
-              },
-              {
-                key: "reports_ready" as const,
-                title: "Reports Ready",
-                sub: "Prior scans & prescriptions packed",
-              },
-              {
-                key: "wheelchair_needed" as const,
-                title: "Request Wheelchair at Gate",
-                sub: "Dispatches OPD gate attendant",
-              },
-            ].map((item) => {
-              const checked = Boolean(currentChecklist[item.key]);
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    onUpdateChecklist(patient.id, {
-                      fasting_done: Boolean(currentChecklist.fasting_done),
-                      reports_ready: Boolean(currentChecklist.reports_ready),
-                      wheelchair_needed: Boolean(currentChecklist.wheelchair_needed),
-                      [item.key]: !checked,
-                    })
-                  }
-                  className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
-                    checked
-                      ? "border-[var(--brand-border)] bg-[var(--brand-soft)]"
-                      : "border-[var(--line)] bg-[var(--bg-0)] hover:border-[var(--line-strong)]"
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                      checked
-                        ? "border-[var(--brand)] bg-[var(--brand)] text-[var(--brand-ink)]"
-                        : "border-[var(--line-strong)] bg-[var(--bg-1)]"
-                    }`}
-                  >
-                    {checked && <Check className="h-3 w-3" />}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[var(--text-1)]">{item.title}</div>
-                    <div className="mt-0.5 text-[10px] text-[var(--text-2)]">{item.sub}</div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {/* Doctor's Final Visit Report */}
       <div ref={reportSectionRef}>
@@ -1552,6 +1863,26 @@ export function AtHomeOutpatientView({
           hasUnreadReport={unreadNotifs.some((n) => n.category === "REPORT_READY")}
         />
       </div>
+
+      {/* Patient Visit Bill & 1-Tap UPI Pay */}
+      <PatientBillCard patient={patient} latestSeq={snapshot.latest_seq} />
+
+      {/* 24x7 Multilingual Voice & Text Receptionist Desk */}
+      <PatientReceptionistDesk
+        patientId={patient.id}
+        patientName={patient.name || user.name}
+        onApplySnapshot={(nextSnap) => onApplySnapshot?.(nextSnap)}
+        onNotice={onNotice}
+      />
+
+      <BookAppointmentModal
+        open={bookModalOpen}
+        patientId={patient.id}
+        patientName={patient.name || user.name}
+        onClose={() => setBookModalOpen(false)}
+        onBooked={(nextSnap) => onApplySnapshot?.(nextSnap)}
+        onNotice={onNotice}
+      />
     </div>
   );
 }
@@ -1568,6 +1899,8 @@ export function InHospitalBedView({
   onVerifyCaregiver,
   onMarkNotificationRead,
   onOpenVoice,
+  onApplySnapshot,
+  onNotice,
 }: {
   user: AuthUser;
   patient: Patient;
@@ -1580,8 +1913,11 @@ export function InHospitalBedView({
   onVerifyCaregiver: PatientWorkspaceProps["onVerifyCaregiver"];
   onMarkNotificationRead: (notifId: string) => void;
   onOpenVoice: () => void;
+  onApplySnapshot?: (next: Snapshot) => void;
+  onNotice?: (status: SemanticStatus, text: string) => void;
 }) {
   const reportSectionRef = useRef<HTMLDivElement>(null);
+  const [followUpModalOpen, setFollowUpModalOpen] = useState(false);
   const bedId = patient.bed_id || user.bed_id || "102";
 
   const attending =
@@ -1629,9 +1965,9 @@ export function InHospitalBedView({
         : 1;
 
   return (
-    <div className="mx-auto h-full max-w-5xl space-y-4 overflow-y-auto pb-6 pr-1">
-      {/* Inpatient Header Badge */}
-      <section className="surface-card flex flex-wrap items-center justify-between gap-4 p-5 print:hidden">
+    <div className="animate-fade-up mx-auto w-full max-w-6xl space-y-8">
+      {/* Inpatient Header Banner */}
+      <section className="saathi-bento flex flex-wrap items-center justify-between gap-4 p-5 print:hidden">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--info-border)] bg-[var(--info-bg)] px-3 py-0.5 num text-[11px] font-semibold text-[var(--info)]">
@@ -1642,10 +1978,13 @@ export function InHospitalBedView({
               {patient.uhid || user.uhid}
             </span>
             {patient.fasting_restriction && (
-              <StatusBadge status="CRIT" label="Fasting / NPO Active" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E7A544] bg-[#FAF6EC] px-3 py-0.5 text-[11px] font-semibold text-[#9A6414]">
+                <AlertTriangle className="h-3.5 w-3.5 text-[#E7A544]" />
+                <span>Fasting / NPO Active</span>
+              </span>
             )}
           </div>
-          <h2 className="mt-2.5 text-lg font-semibold text-[var(--text-1)]">
+          <h2 className="font-editorial mt-2.5 text-2xl font-semibold text-[var(--text-1)]">
             Namaste, {patient.name || user.name}
           </h2>
           <p className="mt-0.5 text-xs text-[var(--text-2)]">
@@ -1654,14 +1993,24 @@ export function InHospitalBedView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenVoice}
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-4 text-xs font-semibold text-[var(--brand)] transition hover:opacity-90"
-        >
-          <Mic className="h-4 w-4" />
-          <span>Speak with SAATHI Voice (EN / HI / KN / TE)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFollowUpModalOpen(true)}
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-2)] px-4 text-xs font-semibold text-[var(--text-1)] transition hover:bg-[var(--bg-3)]"
+          >
+            <CalendarPlus className="h-4 w-4 text-[var(--brand)]" />
+            <span>Book Follow-Up Visit</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenVoice}
+            className="saathi-btn-primary inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold"
+          >
+            <Mic className="h-4 w-4" />
+            <span>Speak with SAATHI Voice (EN / HI / KN / TE)</span>
+          </button>
+        </div>
       </section>
 
       {/* Inpatient Notifications */}
@@ -1673,104 +2022,110 @@ export function InHospitalBedView({
         }
       />
 
-      {/* CareBridge Bedside Controls + 3-Step Nurse Assistance Tracker */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 print:hidden">
-        <section className="surface-card flex flex-col justify-between p-5">
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-semibold text-[var(--text-1)]">
-                  Bedside CareBridge Controls · Bed {bedId}
-                </h3>
-                <p className="mt-0.5 text-xs text-[var(--text-2)]">
-                  Buttons send requests straight to Nurse Meera K. or Ward 2 Attendants.
-                </p>
-              </div>
-              {hwCtrl && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ok-border)] bg-[var(--ok-bg)] px-2.5 py-0.5 num text-[10px] font-semibold text-[var(--ok)]">
-                  <Activity className="h-3 w-3" />
-                  <span>
-                    {hwCtrl.device_id} · {hwCtrl.link_status} ({hwCtrl.battery_pct}%)
-                  </span>
-                </span>
-              )}
+      {/* CareBridge Bedside Touch Console + Glowing 3-Step Live Care Tracker */}
+      <div className="space-y-5 print:hidden">
+        <section className="saathi-bento p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-editorial text-lg font-semibold text-[var(--text-1)]">
+                Bedside CareBridge Touch Console · Bed {bedId}
+              </h3>
+              <p className="mt-0.5 text-xs text-[var(--text-2)]">
+                Large tactile requests route straight to Nurse Priya Nair or Ward 2 Attendants.
+              </p>
             </div>
+            {hwCtrl && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ok-border)] bg-[var(--ok-bg)] px-3 py-1 num text-[10px] font-semibold text-[var(--ok)]">
+                <Activity className="h-3 w-3" />
+                <span>
+                  {hwCtrl.device_id} · {hwCtrl.link_status} ({hwCtrl.battery_pct}%)
+                </span>
+              </span>
+            )}
+          </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRequestHelp("DIRECT_NURSE_CALL")}
-                className="col-span-2 flex items-center justify-between rounded-xl border border-[var(--crit-border)] bg-[var(--crit-bg)] px-4 py-3.5 text-left transition hover:scale-[1.005] disabled:opacity-50"
-              >
-                <div className="flex items-center gap-3">
-                  <Bell className="h-5 w-5 text-[var(--crit)]" />
-                  <div>
-                    <div className="text-sm font-semibold text-[var(--crit)]">
-                      Direct Nurse Call
-                    </div>
-                    <div className="text-[11px] text-[var(--text-2)]">
-                      Immediate bedside priority alert to Nurse Meera K.
-                    </div>
-                  </div>
-                </div>
-                <span className="rounded-full bg-[var(--crit)] px-2.5 py-0.5 num text-[10px] font-semibold text-white">
+          <div className="mt-4 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onRequestHelp("DIRECT_NURSE_CALL")}
+              className="flex flex-col justify-between rounded-2xl border border-[var(--crit-border)] bg-[var(--crit-bg)] p-4 text-left shadow-sm transition hover:-translate-y-0.5 disabled:opacity-50"
+            >
+              <div className="flex items-center justify-between">
+                <Bell className="h-5 w-5 text-[var(--crit)]" />
+                <span className="rounded-full bg-[var(--crit)] px-2 py-0.5 num text-[9px] font-semibold text-white">
                   NURSE
                 </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRequestHelp("WATER")}
-                className="flex flex-col items-start gap-1.5 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-bg)] p-3.5 text-left transition hover:scale-[1.01] disabled:opacity-50"
-              >
-                <Droplets className="h-4 w-4 text-[var(--warn)]" />
-                <div className="text-xs font-semibold text-[var(--text-1)]">Water</div>
-                <div className="text-[10px] text-[var(--crit)]">
-                  {patient.fasting_restriction
-                    ? "Fasting active — routes strictly to Nurse"
-                    : "Attendant / Nurse hydration check"}
+              </div>
+              <div className="mt-3">
+                <div className="text-sm font-semibold text-[var(--crit)]">
+                  Direct Nurse Call
                 </div>
-              </button>
+                <div className="mt-0.5 text-[11px] text-[var(--text-2)]">
+                  Immediate priority alert
+                </div>
+              </div>
+            </button>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRequestHelp("BATHROOM")}
-                className="flex flex-col items-start gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--bg-0)] p-3.5 text-left transition hover:border-[var(--brand)] disabled:opacity-50"
-              >
-                <AlertTriangle className="h-4 w-4 text-[var(--info)]" />
-                <div className="text-xs font-semibold text-[var(--text-1)]">Bathroom</div>
-                <div className="text-[10px] text-[var(--text-2)]">Escort support</div>
-              </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onRequestHelp("WATER")}
+              className="flex flex-col justify-between rounded-2xl border border-[#E7A544]/60 bg-[#FAF6EC] p-4 text-left shadow-sm transition hover:-translate-y-0.5 disabled:opacity-50"
+            >
+              <Droplets className="h-5 w-5 text-[#9A6414]" />
+              <div className="mt-3">
+                <div className="text-sm font-semibold text-[#1F2720]">Water</div>
+                <div className="mt-0.5 text-[11px] font-medium text-[var(--crit)]">
+                  {patient.fasting_restriction
+                    ? "NPO Active · Nurse Only"
+                    : "Hydration check"}
+                </div>
+              </div>
+            </button>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRequestHelp("POSITION")}
-                className="flex flex-col items-start gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--bg-0)] p-3.5 text-left transition hover:border-[var(--brand)] disabled:opacity-50"
-              >
-                <MoveVertical className="h-4 w-4 text-[var(--brand)]" />
-                <div className="text-xs font-semibold text-[var(--text-1)]">Position</div>
-                <div className="text-[10px] text-[var(--text-2)]">Bed elevation / turning</div>
-              </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onRequestHelp("BATHROOM")}
+              className="flex flex-col justify-between rounded-2xl border border-[#CFD8CE] bg-[var(--bg-1)] p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#4F6B52] hover:bg-[#F4F8F4] disabled:opacity-50"
+            >
+              <AlertTriangle className="h-5 w-5 text-[var(--info)]" />
+              <div className="mt-3">
+                <div className="text-sm font-semibold text-[var(--text-1)]">Bathroom</div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-2)]">Escort support</div>
+              </div>
+            </button>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRequestHelp("DISCOMFORT")}
-                className="flex flex-col items-start gap-1.5 rounded-xl border border-[var(--crit-border)] bg-[var(--bg-0)] p-3.5 text-left transition hover:border-[var(--crit)] disabled:opacity-50"
-              >
-                <Siren className="h-4 w-4 text-[var(--crit)]" />
-                <div className="text-xs font-semibold text-[var(--text-1)]">Discomfort</div>
-                <div className="text-[10px] text-[var(--text-2)]">Nurse symptom check</div>
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onRequestHelp("POSITION")}
+              className="flex flex-col justify-between rounded-2xl border border-[#CFD8CE] bg-[var(--bg-1)] p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#4F6B52] hover:bg-[#F4F8F4] disabled:opacity-50"
+            >
+              <MoveVertical className="h-5 w-5 text-[var(--brand)]" />
+              <div className="mt-3">
+                <div className="text-sm font-semibold text-[var(--text-1)]">Position</div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-2)]">Bed elevation</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onRequestHelp("DISCOMFORT")}
+              className="flex flex-col justify-between rounded-2xl border border-[var(--crit-border)] bg-[var(--bg-1)] p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[var(--crit)] disabled:opacity-50"
+            >
+              <Siren className="h-5 w-5 text-[var(--crit)]" />
+              <div className="mt-3">
+                <div className="text-sm font-semibold text-[var(--text-1)]">Discomfort</div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-2)]">Nurse check</div>
+              </div>
+            </button>
           </div>
 
           {/* Shared-Phone Caregiver Privacy Gate */}
-          <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--bg-2)] p-3.5">
+          <div className="mt-5 rounded-2xl border border-[var(--line)] bg-[var(--bg-2)] p-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-1)]">
                 {patient.caregiver_verified ? (
@@ -1803,16 +2158,16 @@ export function InHospitalBedView({
           </div>
         </section>
 
-        {/* Live 3-Step Assistance Tracker + ESP32 Controller Status */}
-        <section className="surface-card flex flex-col justify-between p-5">
+        {/* Glowing 3-Step Live Care Tracker + ESP32 Controller Status */}
+        <section className="saathi-bento flex flex-col justify-between p-5 sm:p-6">
           <div>
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-base font-semibold text-[var(--text-1)]">
+                <h3 className="font-editorial text-lg font-semibold text-[var(--text-1)]">
                   Live 3-Step Nurse Assistance Tracker
                 </h3>
                 <p className="mt-0.5 text-xs text-[var(--text-2)]">
-                  Delivered → Nurse Acknowledged → Resolved
+                  Delivered ── Nurse Acknowledged ── Resolved
                 </p>
               </div>
               {latestReq ? (
@@ -1831,27 +2186,49 @@ export function InHospitalBedView({
               )}
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              {[
-                { step: 1, title: "1. Delivered" },
-                { step: 2, title: "2. Nurse Acknowledged" },
-                { step: 3, title: "3. Resolved" },
-              ].map((s) => {
-                const reached = activeStep >= s.step;
-                return (
-                  <div
-                    key={s.step}
-                    className={`rounded-xl border px-2.5 py-3 text-center text-[11px] font-semibold transition ${
-                      reached
-                        ? "border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand)]"
-                        : "border-[var(--line)] bg-[var(--bg-0)] text-[var(--text-3)]"
-                    }`}
-                  >
-                    <CheckCircle2 className="mx-auto mb-1 h-4 w-4" />
-                    <span>{s.title}</span>
-                  </div>
-                );
-              })}
+            {/* Horizontal Timeline Rail with animated sage fill bar */}
+            <div className="mt-5">
+              <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--bg-3)]">
+                <div
+                  className="h-full rounded-full bg-[var(--brand)] transition-all duration-500"
+                  style={{
+                    width:
+                      activeStep === 0
+                        ? "0%"
+                        : activeStep === 1
+                          ? "34%"
+                          : activeStep === 2
+                            ? "68%"
+                            : "100%",
+                  }}
+                />
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-3">
+                {[
+                  { step: 1, title: "1. Delivered" },
+                  { step: 2, title: "2. Nurse Acknowledged" },
+                  { step: 3, title: "3. Resolved" },
+                ].map((s) => {
+                  const reached = activeStep >= s.step;
+                  const current = activeStep === s.step;
+                  return (
+                    <div
+                      key={s.step}
+                      className={`rounded-2xl border px-3 py-3 text-center text-[11px] font-semibold transition ${
+                        reached
+                          ? "border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand)]"
+                          : "border-[var(--line)] bg-[var(--bg-0)] text-[var(--text-3)]"
+                      }`}
+                    >
+                      <CheckCircle2
+                        className={`mx-auto mb-1 h-4 w-4 ${current ? "animate-pulse" : ""}`}
+                      />
+                      <span>{s.title}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             {latestReq && (
@@ -1903,13 +2280,26 @@ export function InHospitalBedView({
         </section>
       </div>
 
-      {/* Doctor Rounds Report */}
-      <div ref={reportSectionRef}>
-        <PatientReportCard
-          reports={myReports}
-          hasUnreadReport={unreadNotifs.some((n) => n.category === "REPORT_READY")}
-        />
+      {/* Band 3: Doctor Rounds Report & My Visit Bill (2-Col Bento Grid) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div ref={reportSectionRef}>
+          <PatientReportCard
+            reports={myReports}
+            hasUnreadReport={unreadNotifs.some((n) => n.category === "REPORT_READY")}
+          />
+        </div>
+
+        <PatientBillCard patient={patient} latestSeq={snapshot.latest_seq} />
       </div>
+
+      <BookAppointmentModal
+        open={followUpModalOpen}
+        patientId={patient.id}
+        patientName={patient.name || user.name}
+        onClose={() => setFollowUpModalOpen(false)}
+        onBooked={(nextSnap) => onApplySnapshot?.(nextSnap)}
+        onNotice={onNotice}
+      />
     </div>
   );
 }
@@ -2036,6 +2426,8 @@ export function PatientWorkspace(props: PatientWorkspaceProps) {
         onVerifyCaregiver={props.onVerifyCaregiver}
         onMarkNotificationRead={props.onMarkNotificationRead}
         onOpenVoice={props.onOpenVoice}
+        onApplySnapshot={props.onApplySnapshot}
+        onNotice={props.onNotice}
       />
     );
   }
@@ -2056,6 +2448,93 @@ export function PatientWorkspace(props: PatientWorkspaceProps) {
       onBookAppointment={props.onBookAppointment}
       onMarkNotificationRead={props.onMarkNotificationRead}
       onOpenVoice={props.onOpenVoice}
+      onApplySnapshot={props.onApplySnapshot}
+      onNotice={props.onNotice}
     />
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                     FINANCE & STOCK DEDICATED WORKSPACES                   */
+/* -------------------------------------------------------------------------- */
+
+export function FinanceManagerWorkspace({
+  snapshot,
+  financeRevision,
+  busy,
+  onApplySnapshot,
+  onNotice,
+}: {
+  snapshot: Snapshot;
+  financeRevision: number;
+  busy: boolean;
+  onApplySnapshot: (next: Snapshot) => void;
+  onNotice?: (status: SemanticStatus, text: string) => void;
+}) {
+  return (
+    <div className="animate-fade-up mx-auto flex w-full max-w-6xl flex-col space-y-8">
+      <section className="saathi-bento flex flex-wrap items-center justify-between gap-3 p-6">
+        <div className="flex items-center gap-3.5">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand)]">
+            <IndianRupee className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="font-editorial text-xl font-semibold text-[var(--text-1)]">
+              Finance &amp; Hospital Billing Head · Accounts Wing
+            </h1>
+            <p className="text-xs text-[var(--text-2)]">
+              Live salary payroll disbursement, OPD/Inpatient itemized invoices, and UPI/Card settlement.
+            </p>
+          </div>
+        </div>
+        <StatusBadge status="OK" label="FIN-01 · Vikram Deshmukh" />
+      </section>
+
+      <FinanceDashboard
+        snapshot={snapshot}
+        financeRevision={financeRevision}
+        busy={busy}
+        onApplySnapshot={onApplySnapshot}
+        onNotice={onNotice}
+      />
+    </div>
+  );
+}
+
+export function StockManagerWorkspace({
+  inventoryRevision,
+  onApplySnapshot,
+  onNotice,
+}: {
+  inventoryRevision: number;
+  onApplySnapshot: (next: Snapshot) => void;
+  onNotice?: (status: SemanticStatus, text: string) => void;
+}) {
+  return (
+    <div className="animate-fade-up mx-auto flex w-full max-w-6xl flex-col space-y-8">
+      <section className="saathi-bento flex flex-wrap items-center justify-between gap-3 p-6">
+        <div className="flex items-center gap-3.5">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand)]">
+            <Package className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="font-editorial text-xl font-semibold text-[var(--text-1)]">
+              In-House Stock &amp; Pharmacy Manager · Central Pharmacy
+            </h1>
+            <p className="text-xs text-[var(--text-2)]">
+              Real-time SKU stock ledger, low-threshold reorder alerts, ward dispatch &amp; restock.
+            </p>
+          </div>
+        </div>
+        <StatusBadge status="OK" label="STK-01 · Suresh Nair" />
+      </section>
+
+      <StockManagerPanel
+        inventoryRevision={inventoryRevision}
+        allowAdd
+        onApplySnapshot={onApplySnapshot}
+        onNotice={onNotice}
+      />
+    </div>
   );
 }

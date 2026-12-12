@@ -18,12 +18,20 @@ from routers import (
     devices,
     emergency,
     evals,
+    finance,
+    inventory,
     onevisit,
+    receptionist,
     system,
     voice,
 )
 from schemas import CareBridgeActionRequest, CareBridgeCreateRequest
-from seed import ensure_active_opd_queue, seed_database
+from seed import (
+    ensure_active_opd_queue,
+    ensure_finance_and_inventory,
+    ensure_receptionist_sessions,
+    seed_database,
+)
 from serial_bridge import gateway_serial, to_db_device_id
 from ws_hub import router as ws_hub_router, ws_hub
 
@@ -174,6 +182,8 @@ async def lifespan(app: FastAPI):
             )
             if active_count == 0:
                 ensure_active_opd_queue(db)
+        ensure_finance_and_inventory(db)
+        ensure_receptionist_sessions(db)
 
     gateway_serial.set_packet_handler(_on_serial_packet)
     await gateway_serial.start()
@@ -248,6 +258,9 @@ app.include_router(devices.router)
 app.include_router(system.router)
 app.include_router(demo.router)
 app.include_router(evals.router)
+app.include_router(finance.router)
+app.include_router(inventory.router)
+app.include_router(receptionist.router)
 app.include_router(ws_hub_router)
 
 

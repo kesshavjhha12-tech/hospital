@@ -590,6 +590,9 @@ CANONICAL_WS_TYPE = {
     "device.usb.reconnected": "link.health",
     "device.bed.rebound": "device.heartbeat",
     "safety.urgent_human_bypass": "exception.created",
+    "finance.updated": "finance.updated",
+    "inventory.updated": "inventory.updated",
+    "receptionist.updated": "receptionist.updated",
 }
 
 

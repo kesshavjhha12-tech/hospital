@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
@@ -11,9 +12,13 @@ from models import (
     OneVisitException,
     OpdSlot,
     Patient,
-    WaitlistEntry,
-    VisitReport,
+    PatientBill,
     PatientNotification,
+    ReceptionistSession,
+    StaffSalary,
+    StockItem,
+    VisitReport,
+    WaitlistEntry,
 )
 
 
@@ -174,6 +179,102 @@ def _reconcile_demo_records(db: Session) -> None:
             )
 
     set_flag(db, "schema_version", SCHEMA_VERSION)
+    db.commit()
+    ensure_receptionist_sessions(db)
+
+
+def ensure_receptionist_sessions(db: Session) -> None:
+    """Seeds sample multilingual receptionist sessions & handoff cards idempotently."""
+    if db.query(ReceptionistSession).count() > 0:
+        return
+    now = datetime.now(timezone.utc)
+    ananya = db.query(Patient).filter(Patient.uhid == "UH-2088").first()
+    ramesh = db.query(Patient).filter(Patient.uhid == "UH-2041").first()
+    priya = db.query(Patient).filter(Patient.uhid == "UHID-BLR-1010").first()
+
+    db.add_all(
+        [
+            ReceptionistSession(
+                id="REC-101",
+                patient_id=ananya.id if ananya else None,
+                patient_name=ananya.name if ananya else "Ananya Sharma",
+                masked_phone="+91-•••••9881",
+                lang="HI+EN",
+                state="NEEDS_HUMAN",
+                boundary="CLOUD_AI",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "RESCHEDULE_OR_HUMAN_DESK",
+                        "department": "Cardiology",
+                        "uhid": "UH-2088",
+                        "traffic_delay_mins": 15,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    [
+                        "layer2_safety_gate(pass)",
+                        "verify_patient(UH-2088)",
+                        "human_handoff_requested",
+                    ]
+                ),
+                handoff_required=True,
+                handoff_accepted=False,
+                summary="Outpatient asked to speak with reception coordinator about shifting Yelahanka arrival.",
+                updated_at=now - timedelta(minutes=3),
+            ),
+            ReceptionistSession(
+                id="REC-102",
+                patient_id=priya.id if priya else None,
+                patient_name=priya.name if priya else "Priya Menon",
+                masked_phone="+91-•••••3406",
+                lang="KN+EN",
+                state="CONFIRMED",
+                boundary="CLOUD_AI",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "NEW_BOOKING",
+                        "department": "Cardiology",
+                        "doctor": "Dr. Kavitha Rao",
+                        "fee_quoted_inr": 600,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    [
+                        "layer2_safety_gate(pass)",
+                        "lookup_grounding_kb(Cardiology)",
+                        "onevisit_book_atomic(confirmed)",
+                    ]
+                ),
+                handoff_required=False,
+                handoff_accepted=False,
+                summary="Confirmed Cardiology OPD booking with grounded fee Rs 600 and ECG prep notes.",
+                updated_at=now - timedelta(minutes=11),
+            ),
+            ReceptionistSession(
+                id="REC-103",
+                patient_id=ramesh.id if ramesh else None,
+                patient_name=ramesh.name if ramesh else "Ramesh Kumar",
+                masked_phone="+91-•••••1202",
+                lang="HI",
+                state="URGENT_HANDOFF",
+                boundary="DETERMINISTIC_GATE",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "URGENT_HUMAN_BYPASS",
+                        "categories": ["CHEST_PAIN"],
+                        "llm_called": False,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    ["layer2_safety_gate(TRIGGERED:CHEST_PAIN)", "bypass_llm", "alert_duty_nurse"]
+                ),
+                handoff_required=True,
+                handoff_accepted=False,
+                summary="Layer-2 safety gate bypassed LLM immediately for chest distress phrase; escalated to staff.",
+                updated_at=now - timedelta(minutes=1),
+            ),
+        ]
+    )
     db.commit()
     ensure_active_opd_queue(db)
 
@@ -383,6 +484,482 @@ def ensure_active_opd_queue(db: Session) -> None:
             ],
         )
 
+    db.commit()
+    ensure_receptionist_sessions(db)
+
+
+def ensure_receptionist_sessions(db: Session) -> None:
+    """Seeds sample multilingual receptionist sessions & handoff cards idempotently."""
+    if db.query(ReceptionistSession).count() > 0:
+        return
+    now = datetime.now(timezone.utc)
+    ananya = db.query(Patient).filter(Patient.uhid == "UH-2088").first()
+    ramesh = db.query(Patient).filter(Patient.uhid == "UH-2041").first()
+    priya = db.query(Patient).filter(Patient.uhid == "UHID-BLR-1010").first()
+
+    db.add_all(
+        [
+            ReceptionistSession(
+                id="REC-101",
+                patient_id=ananya.id if ananya else None,
+                patient_name=ananya.name if ananya else "Ananya Sharma",
+                masked_phone="+91-•••••9881",
+                lang="HI+EN",
+                state="NEEDS_HUMAN",
+                boundary="CLOUD_AI",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "RESCHEDULE_OR_HUMAN_DESK",
+                        "department": "Cardiology",
+                        "uhid": "UH-2088",
+                        "traffic_delay_mins": 15,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    [
+                        "layer2_safety_gate(pass)",
+                        "verify_patient(UH-2088)",
+                        "human_handoff_requested",
+                    ]
+                ),
+                handoff_required=True,
+                handoff_accepted=False,
+                summary="Outpatient asked to speak with reception coordinator about shifting Yelahanka arrival.",
+                updated_at=now - timedelta(minutes=3),
+            ),
+            ReceptionistSession(
+                id="REC-102",
+                patient_id=priya.id if priya else None,
+                patient_name=priya.name if priya else "Priya Menon",
+                masked_phone="+91-•••••3406",
+                lang="KN+EN",
+                state="CONFIRMED",
+                boundary="CLOUD_AI",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "NEW_BOOKING",
+                        "department": "Cardiology",
+                        "doctor": "Dr. Kavitha Rao",
+                        "fee_quoted_inr": 600,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    [
+                        "layer2_safety_gate(pass)",
+                        "lookup_grounding_kb(Cardiology)",
+                        "onevisit_book_atomic(confirmed)",
+                    ]
+                ),
+                handoff_required=False,
+                handoff_accepted=False,
+                summary="Confirmed Cardiology OPD booking with grounded fee Rs 600 and ECG prep notes.",
+                updated_at=now - timedelta(minutes=11),
+            ),
+            ReceptionistSession(
+                id="REC-103",
+                patient_id=ramesh.id if ramesh else None,
+                patient_name=ramesh.name if ramesh else "Ramesh Kumar",
+                masked_phone="+91-•••••1202",
+                lang="HI",
+                state="URGENT_HANDOFF",
+                boundary="DETERMINISTIC_GATE",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "URGENT_HUMAN_BYPASS",
+                        "categories": ["CHEST_PAIN"],
+                        "llm_called": False,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    ["layer2_safety_gate(TRIGGERED:CHEST_PAIN)", "bypass_llm", "alert_duty_nurse"]
+                ),
+                handoff_required=True,
+                handoff_accepted=False,
+                summary="Layer-2 safety gate bypassed LLM immediately for chest distress phrase; escalated to staff.",
+                updated_at=now - timedelta(minutes=1),
+            ),
+        ]
+    )
+    db.commit()
+    ensure_finance_and_inventory(db)
+
+
+def ensure_finance_and_inventory(db: Session) -> None:
+    """Idempotently seeds hospital payroll, patient bills, and in-house stock SKUs."""
+    now = datetime.now(timezone.utc)
+
+    if db.query(StaffSalary).count() == 0:
+        db.add_all(
+            [
+                StaffSalary(
+                    staff_name="Dr. Kavitha Rao",
+                    role="Doctor",
+                    department="Cardiology",
+                    base_salary_inr=240000,
+                    bonus_inr=18000,
+                    pay_period="Dec 2026",
+                    status="PAID",
+                    paid_at=now - timedelta(days=2),
+                ),
+                StaffSalary(
+                    staff_name="Dr. Arjun Mehta",
+                    role="Doctor",
+                    department="Cardiology",
+                    base_salary_inr=210000,
+                    bonus_inr=12000,
+                    pay_period="Dec 2026",
+                    status="PENDING",
+                ),
+                StaffSalary(
+                    staff_name="Nurse Priya Nair",
+                    role="Nurse",
+                    department="Operations",
+                    base_salary_inr=58000,
+                    bonus_inr=4500,
+                    pay_period="Dec 2026",
+                    status="PAID",
+                    paid_at=now - timedelta(days=1),
+                ),
+                StaffSalary(
+                    staff_name="Nurse Kavya S",
+                    role="Nurse",
+                    department="Ward 2",
+                    base_salary_inr=52000,
+                    bonus_inr=3000,
+                    pay_period="Dec 2026",
+                    status="PENDING",
+                ),
+                StaffSalary(
+                    staff_name="Lab Tech Rohan D",
+                    role="Technician",
+                    department="Diagnostics",
+                    base_salary_inr=44000,
+                    bonus_inr=2500,
+                    pay_period="Dec 2026",
+                    status="PENDING",
+                ),
+                StaffSalary(
+                    staff_name="ER Coordinator Meera K",
+                    role="Admin",
+                    department="Ward 2 & ER",
+                    base_salary_inr=65000,
+                    bonus_inr=5000,
+                    pay_period="Dec 2026",
+                    status="PROCESSING",
+                ),
+            ]
+        )
+
+    if db.query(PatientBill).count() == 0:
+        def _pat(uhid: str, fallback_name: str) -> tuple[int, str, str]:
+            p = db.query(Patient).filter(Patient.uhid == uhid).first()
+            if p:
+                return p.id, p.name, p.uhid
+            any_p = db.query(Patient).order_by(Patient.id.asc()).first()
+            return (any_p.id, fallback_name, uhid) if any_p else (1, fallback_name, uhid)
+
+        ananya_id, ananya_name, ananya_uhid = _pat("UH-2088", "Ananya Sharma")
+        ramesh_k_id, ramesh_k_name, ramesh_k_uhid = _pat("UH-2041", "Ramesh Kumar")
+        ramesh_g_id, ramesh_g_name, ramesh_g_uhid = _pat("UHID-BLR-1001", "Ramesh Gowda")
+        suresh_id, suresh_name, suresh_uhid = _pat("UHID-BLR-1009", "Suresh Babu")
+        priya_id, priya_name, priya_uhid = _pat("UHID-BLR-1010", "Priya Menon")
+
+        db.add_all(
+            [
+                PatientBill(
+                    id="bill-uh2088",
+                    patient_id=ananya_id,
+                    patient_name=ananya_name,
+                    uhid=ananya_uhid,
+                    visit_type="OPD",
+                    items_json=json.dumps(
+                        [
+                            {"label": "Cardiology OPD Consultation", "amount_inr": 600},
+                            {"label": "12-Lead Digital ECG", "amount_inr": 450},
+                        ]
+                    ),
+                    total_inr=1050,
+                    paid_inr=0,
+                    payment_method="UNPAID",
+                    status="PENDING",
+                    updated_at=now - timedelta(minutes=25),
+                ),
+                PatientBill(
+                    id="bill-uh2041",
+                    patient_id=ramesh_k_id,
+                    patient_name=ramesh_k_name,
+                    uhid=ramesh_k_uhid,
+                    visit_type="INPATIENT",
+                    items_json=json.dumps(
+                        [
+                            {"label": "Ward 2 Bed 102 Charges (2 Days)", "amount_inr": 4500},
+                            {"label": "Telemetry & Nursing Supervision", "amount_inr": 3200},
+                            {"label": "Troponin-I & Lipid Panel", "amount_inr": 1900},
+                            {"label": "IV Fluids & Post-PCI Pharmacy", "amount_inr": 1600},
+                        ]
+                    ),
+                    total_inr=11200,
+                    paid_inr=6500,
+                    payment_method="UPI",
+                    status="PARTIAL",
+                    updated_at=now - timedelta(hours=2),
+                ),
+                PatientBill(
+                    id="bill-blr1001",
+                    patient_id=ramesh_g_id,
+                    patient_name=ramesh_g_name,
+                    uhid=ramesh_g_uhid,
+                    visit_type="INPATIENT",
+                    items_json=json.dumps(
+                        [
+                            {"label": "Orthopedic Consult & Review", "amount_inr": 500},
+                            {"label": "Ward Mobility & Dressing Kit", "amount_inr": 350},
+                        ]
+                    ),
+                    total_inr=850,
+                    paid_inr=850,
+                    payment_method="UPI",
+                    status="PAID",
+                    updated_at=now - timedelta(hours=5),
+                ),
+                PatientBill(
+                    id="bill-blr1009",
+                    patient_id=suresh_id,
+                    patient_name=suresh_name,
+                    uhid=suresh_uhid,
+                    visit_type="OPD",
+                    items_json=json.dumps(
+                        [
+                            {"label": "Cardiology Follow-up", "amount_inr": 600},
+                            {"label": "Troponin-I Fast-Track Panel", "amount_inr": 650},
+                        ]
+                    ),
+                    total_inr=1250,
+                    paid_inr=0,
+                    payment_method="UNPAID",
+                    status="PENDING",
+                    updated_at=now - timedelta(minutes=40),
+                ),
+                PatientBill(
+                    id="bill-blr1010",
+                    patient_id=priya_id,
+                    patient_name=priya_name,
+                    uhid=priya_uhid,
+                    visit_type="OPD",
+                    items_json=json.dumps(
+                        [{"label": "Cardiology Consultation", "amount_inr": 600}]
+                    ),
+                    total_inr=600,
+                    paid_inr=600,
+                    payment_method="CARD",
+                    status="PAID",
+                    updated_at=now - timedelta(hours=1),
+                ),
+            ]
+        )
+
+    if db.query(StockItem).count() == 0:
+        db.add_all(
+            [
+                StockItem(
+                    sku="SKU-PHM-101",
+                    name="IV Normal Saline 500ml",
+                    category="Pharmacy",
+                    quantity_left=42,
+                    unit="bottles",
+                    min_threshold=15,
+                    location="Central Pharmacy",
+                    updated_at=now - timedelta(minutes=18),
+                ),
+                StockItem(
+                    sku="SKU-PHM-102",
+                    name="Paracetamol 500mg Strips",
+                    category="Pharmacy",
+                    quantity_left=85,
+                    unit="strips",
+                    min_threshold=25,
+                    location="Central Pharmacy",
+                    updated_at=now - timedelta(minutes=30),
+                ),
+                StockItem(
+                    sku="SKU-ER-201",
+                    name="Oxygen Cylinders B-Type",
+                    category="ER & ICU",
+                    quantity_left=3,
+                    unit="cylinders",
+                    min_threshold=8,
+                    location="ER Bay 1",
+                    updated_at=now - timedelta(minutes=9),
+                ),
+                StockItem(
+                    sku="SKU-ER-202",
+                    name="Cardiac ECG Electrodes",
+                    category="ER & ICU",
+                    quantity_left=0,
+                    unit="packs",
+                    min_threshold=10,
+                    location="ER Bay 1",
+                    updated_at=now - timedelta(minutes=4),
+                ),
+                StockItem(
+                    sku="SKU-CON-301",
+                    name="N95 Surgical Masks",
+                    category="Consumables",
+                    quantity_left=14,
+                    unit="boxes",
+                    min_threshold=20,
+                    location="Ward 2 Store",
+                    updated_at=now - timedelta(minutes=22),
+                ),
+                StockItem(
+                    sku="SKU-CON-302",
+                    name="Sterile Syringes 5ml",
+                    category="Consumables",
+                    quantity_left=120,
+                    unit="packs",
+                    min_threshold=30,
+                    location="Central Pharmacy",
+                    updated_at=now - timedelta(hours=1),
+                ),
+                StockItem(
+                    sku="SKU-PHM-103",
+                    name="Insulin Glargine Vials",
+                    category="Pharmacy",
+                    quantity_left=6,
+                    unit="vials",
+                    min_threshold=10,
+                    location="Central Pharmacy",
+                    updated_at=now - timedelta(minutes=14),
+                ),
+                StockItem(
+                    sku="SKU-CON-303",
+                    name="Surgical Gloves Box",
+                    category="Consumables",
+                    quantity_left=38,
+                    unit="boxes",
+                    min_threshold=15,
+                    location="OPD Wing",
+                    updated_at=now - timedelta(hours=2),
+                ),
+                StockItem(
+                    sku="SKU-ER-203",
+                    name="IV Cannula 20G",
+                    category="ER & ICU",
+                    quantity_left=55,
+                    unit="packs",
+                    min_threshold=20,
+                    location="Ward 2 Store",
+                    updated_at=now - timedelta(minutes=50),
+                ),
+                StockItem(
+                    sku="SKU-WRD-401",
+                    name="Ward Linen & Gown Kits",
+                    category="Ward Supplies",
+                    quantity_left=24,
+                    unit="sets",
+                    min_threshold=12,
+                    location="Ward 2 Store",
+                    updated_at=now - timedelta(hours=3),
+                ),
+            ]
+        )
+
+    db.commit()
+    ensure_receptionist_sessions(db)
+
+
+def ensure_receptionist_sessions(db: Session) -> None:
+    """Seeds sample multilingual receptionist sessions & handoff cards idempotently."""
+    if db.query(ReceptionistSession).count() > 0:
+        return
+    now = datetime.now(timezone.utc)
+    ananya = db.query(Patient).filter(Patient.uhid == "UH-2088").first()
+    ramesh = db.query(Patient).filter(Patient.uhid == "UH-2041").first()
+    priya = db.query(Patient).filter(Patient.uhid == "UHID-BLR-1010").first()
+
+    db.add_all(
+        [
+            ReceptionistSession(
+                id="REC-101",
+                patient_id=ananya.id if ananya else None,
+                patient_name=ananya.name if ananya else "Ananya Sharma",
+                masked_phone="+91-•••••9881",
+                lang="HI+EN",
+                state="NEEDS_HUMAN",
+                boundary="CLOUD_AI",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "RESCHEDULE_OR_HUMAN_DESK",
+                        "department": "Cardiology",
+                        "uhid": "UH-2088",
+                        "traffic_delay_mins": 15,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    [
+                        "layer2_safety_gate(pass)",
+                        "verify_patient(UH-2088)",
+                        "human_handoff_requested",
+                    ]
+                ),
+                handoff_required=True,
+                handoff_accepted=False,
+                summary="Outpatient asked to speak with reception coordinator about shifting Yelahanka arrival.",
+                updated_at=now - timedelta(minutes=3),
+            ),
+            ReceptionistSession(
+                id="REC-102",
+                patient_id=priya.id if priya else None,
+                patient_name=priya.name if priya else "Priya Menon",
+                masked_phone="+91-•••••3406",
+                lang="KN+EN",
+                state="CONFIRMED",
+                boundary="CLOUD_AI",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "NEW_BOOKING",
+                        "department": "Cardiology",
+                        "doctor": "Dr. Kavitha Rao",
+                        "fee_quoted_inr": 600,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    [
+                        "layer2_safety_gate(pass)",
+                        "lookup_grounding_kb(Cardiology)",
+                        "onevisit_book_atomic(confirmed)",
+                    ]
+                ),
+                handoff_required=False,
+                handoff_accepted=False,
+                summary="Confirmed Cardiology OPD booking with grounded fee Rs 600 and ECG prep notes.",
+                updated_at=now - timedelta(minutes=11),
+            ),
+            ReceptionistSession(
+                id="REC-103",
+                patient_id=ramesh.id if ramesh else None,
+                patient_name=ramesh.name if ramesh else "Ramesh Kumar",
+                masked_phone="+91-•••••1202",
+                lang="HI",
+                state="URGENT_HANDOFF",
+                boundary="DETERMINISTIC_GATE",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "URGENT_HUMAN_BYPASS",
+                        "categories": ["CHEST_PAIN"],
+                        "llm_called": False,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    ["layer2_safety_gate(TRIGGERED:CHEST_PAIN)", "bypass_llm", "alert_duty_nurse"]
+                ),
+                handoff_required=True,
+                handoff_accepted=False,
+                summary="Layer-2 safety gate bypassed LLM immediately for chest distress phrase; escalated to staff.",
+                updated_at=now - timedelta(minutes=1),
+            ),
+        ]
+    )
     db.commit()
 
 
@@ -1146,3 +1723,100 @@ def seed_database(db: Session) -> None:
         ts_override=(now - timedelta(seconds=95)).isoformat(),
     )
     db.commit()
+    ensure_receptionist_sessions(db)
+
+
+def ensure_receptionist_sessions(db: Session) -> None:
+    """Seeds sample multilingual receptionist sessions & handoff cards idempotently."""
+    if db.query(ReceptionistSession).count() > 0:
+        return
+    now = datetime.now(timezone.utc)
+    ananya = db.query(Patient).filter(Patient.uhid == "UH-2088").first()
+    ramesh = db.query(Patient).filter(Patient.uhid == "UH-2041").first()
+    priya = db.query(Patient).filter(Patient.uhid == "UHID-BLR-1010").first()
+
+    db.add_all(
+        [
+            ReceptionistSession(
+                id="REC-101",
+                patient_id=ananya.id if ananya else None,
+                patient_name=ananya.name if ananya else "Ananya Sharma",
+                masked_phone="+91-•••••9881",
+                lang="HI+EN",
+                state="NEEDS_HUMAN",
+                boundary="CLOUD_AI",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "RESCHEDULE_OR_HUMAN_DESK",
+                        "department": "Cardiology",
+                        "uhid": "UH-2088",
+                        "traffic_delay_mins": 15,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    [
+                        "layer2_safety_gate(pass)",
+                        "verify_patient(UH-2088)",
+                        "human_handoff_requested",
+                    ]
+                ),
+                handoff_required=True,
+                handoff_accepted=False,
+                summary="Outpatient asked to speak with reception coordinator about shifting Yelahanka arrival.",
+                updated_at=now - timedelta(minutes=3),
+            ),
+            ReceptionistSession(
+                id="REC-102",
+                patient_id=priya.id if priya else None,
+                patient_name=priya.name if priya else "Priya Menon",
+                masked_phone="+91-•••••3406",
+                lang="KN+EN",
+                state="CONFIRMED",
+                boundary="CLOUD_AI",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "NEW_BOOKING",
+                        "department": "Cardiology",
+                        "doctor": "Dr. Kavitha Rao",
+                        "fee_quoted_inr": 600,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    [
+                        "layer2_safety_gate(pass)",
+                        "lookup_grounding_kb(Cardiology)",
+                        "onevisit_book_atomic(confirmed)",
+                    ]
+                ),
+                handoff_required=False,
+                handoff_accepted=False,
+                summary="Confirmed Cardiology OPD booking with grounded fee Rs 600 and ECG prep notes.",
+                updated_at=now - timedelta(minutes=11),
+            ),
+            ReceptionistSession(
+                id="REC-103",
+                patient_id=ramesh.id if ramesh else None,
+                patient_name=ramesh.name if ramesh else "Ramesh Kumar",
+                masked_phone="+91-•••••1202",
+                lang="HI",
+                state="URGENT_HANDOFF",
+                boundary="DETERMINISTIC_GATE",
+                extracted_json=json.dumps(
+                    {
+                        "intent": "URGENT_HUMAN_BYPASS",
+                        "categories": ["CHEST_PAIN"],
+                        "llm_called": False,
+                    }
+                ),
+                tool_trace_json=json.dumps(
+                    ["layer2_safety_gate(TRIGGERED:CHEST_PAIN)", "bypass_llm", "alert_duty_nurse"]
+                ),
+                handoff_required=True,
+                handoff_accepted=False,
+                summary="Layer-2 safety gate bypassed LLM immediately for chest distress phrase; escalated to staff.",
+                updated_at=now - timedelta(minutes=1),
+            ),
+        ]
+    )
+    db.commit()
+    ensure_finance_and_inventory(db)

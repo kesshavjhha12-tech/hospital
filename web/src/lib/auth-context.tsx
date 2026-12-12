@@ -32,11 +32,36 @@ export const FALLBACK_INPATIENT: AuthUser = {
   ward: "Ward 2",
 };
 
+export const FALLBACK_FINANCE: AuthUser = {
+  id: "FIN-01",
+  email: "vikram.finance@saathi.hospital",
+  role: "FINANCE",
+  inpatient: false,
+  name: "Vikram Deshmukh",
+  title: "Finance & Billing Head",
+  department: "Finance & Payroll",
+  care_setting: null,
+  ward: "Accounts Wing",
+};
+
+export const FALLBACK_STOCK: AuthUser = {
+  id: "STK-01",
+  email: "suresh.stock@saathi.hospital",
+  role: "STOCK",
+  inpatient: false,
+  name: "Suresh Nair",
+  title: "In-House Stock & Pharmacy Manager",
+  department: "Pharmacy & Stores",
+  care_setting: null,
+  ward: "Central Pharmacy",
+};
+
 export const FALLBACK_ROLES: Record<UserRole, AuthUser> = {
   ADMIN: {
     id: "OPS-01",
     email: "priya.nair@saathi.hospital",
     role: "ADMIN",
+    inpatient: false,
     name: "Priya Nair",
     title: "Hospital Command Ops",
     department: "Operations",
@@ -47,6 +72,7 @@ export const FALLBACK_ROLES: Record<UserRole, AuthUser> = {
     id: "DOC-01",
     email: "kavitha.rao@saathi.hospital",
     role: "DOCTOR",
+    inpatient: false,
     name: "Dr. Kavitha Rao",
     title: "Attending Physician · Cardiology",
     department: "Cardiology",
@@ -58,13 +84,18 @@ export const FALLBACK_ROLES: Record<UserRole, AuthUser> = {
     id: "NUR-02",
     email: "meera.k@saathi.hospital",
     role: "NURSE",
-    name: "Nurse Meera K.",
-    title: "Ward 2 Charge Nurse",
+    inpatient: false,
+    name: "Nurse Priya Nair",
+    title: "Ward 2 & CareBridge Nurse",
     department: "Inpatient Nursing",
     care_setting: null,
     ward: "Ward 2",
   },
+  OUTPATIENT: FALLBACK_OUTPATIENT,
+  INPATIENT: FALLBACK_INPATIENT,
   PATIENT: FALLBACK_OUTPATIENT,
+  FINANCE: FALLBACK_FINANCE,
+  STOCK: FALLBACK_STOCK,
 };
 
 export const FALLBACK_DEMO_ACCOUNTS: AuthUser[] = [
@@ -73,6 +104,8 @@ export const FALLBACK_DEMO_ACCOUNTS: AuthUser[] = [
   FALLBACK_ROLES.NURSE,
   FALLBACK_OUTPATIENT,
   FALLBACK_INPATIENT,
+  FALLBACK_FINANCE,
+  FALLBACK_STOCK,
 ];
 
 const TAB_KEY = "saathi_tab_session";
@@ -163,7 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === "undefined") return;
 
     saathiServerApi
-      .authDemoAccounts()
+      .authDemoUsers()
       .then((res) => {
         if (Array.isArray(res.accounts) && res.accounts.length > 0) {
           setDemoAccounts(res.accounts);
@@ -180,7 +213,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       urlRole === "ADMIN" ||
       urlRole === "DOCTOR" ||
       urlRole === "NURSE" ||
-      urlRole === "PATIENT"
+      urlRole === "OUTPATIENT" ||
+      urlRole === "INPATIENT" ||
+      urlRole === "PATIENT" ||
+      urlRole === "FINANCE" ||
+      urlRole === "STOCK"
     ) {
       // Tab-isolated role override for side-by-side live multi-tab demos
       switchRole(urlRole, urlAccount).finally(() => setReady(true));

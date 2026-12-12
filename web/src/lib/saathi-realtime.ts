@@ -30,6 +30,9 @@ export type SaathiWsEventType =
   | "emergency.dispatched"
   | "emergency.updated"
   | "checklist.updated"
+  | "finance.updated"
+  | "inventory.updated"
+  | "receptionist.updated"
   | "tick"
   | "pong";
 
@@ -84,6 +87,9 @@ export function useSaathiRealtime(options: {
   const [opNotice, setOpNotice] = useState<OpStatusNotice | null>(null);
   const [toasts, setToasts] = useState<CrossRoleToast[]>([]);
   const [busy, setBusy] = useState(false);
+  const [financeRevision, setFinanceRevision] = useState(0);
+  const [inventoryRevision, setInventoryRevision] = useState(0);
+  const [receptionistRevision, setReceptionistRevision] = useState(0);
 
   const latestSeqRef = useRef<number>(0);
   const soundEnabledRef = useRef(options.soundEnabled);
@@ -260,7 +266,17 @@ export function useSaathiRealtime(options: {
             case "emergency.dispatched":
             case "emergency.updated":
             case "checklist.updated":
+            case "finance.updated":
+            case "inventory.updated":
+            case "receptionist.updated":
             default: {
+              if (evType === "finance.updated") {
+                setFinanceRevision((n) => n + 1);
+              } else if (evType === "inventory.updated") {
+                setInventoryRevision((n) => n + 1);
+              } else if (evType === "receptionist.updated") {
+                setReceptionistRevision((n) => n + 1);
+              }
               if (nextSnap) {
                 const isNewSeq = (msg.seq ?? 0) > latestSeqRef.current;
                 const isLiveType = evType !== "snapshot" && evType !== "resumed";
@@ -348,6 +364,25 @@ export function useSaathiRealtime(options: {
                         ? `Gate wheelchair assistance queued`
                         : `Readiness synced to Doctor chart`;
                       toastSev = "INFO";
+                    } else if (latestEv.event_type === "finance.updated") {
+                      setFinanceRevision((n) => n + 1);
+                      toastTitle = pl.staff_name
+                        ? `Salary Paid · ${pl.staff_name}`
+                        : `Billing Updated · ${pl.patient_name || "Hospital"}`;
+                      toastDetail = pl.payment_method
+                        ? `Received ₹${pl.paid_amount_inr || 0} via ${pl.payment_method}`
+                        : `Finance ledger synced`;
+                      toastSev = "OK";
+                    } else if (latestEv.event_type === "inventory.updated") {
+                      setInventoryRevision((n) => n + 1);
+                      toastTitle = `Stock Updated · ${pl.name || pl.sku}`;
+                      toastDetail = `${pl.quantity_left ?? 0} remaining (${String(pl.stock_status || "IN_STOCK").replace(/_/g, " ")})`;
+                      toastSev =
+                        pl.stock_status === "OUT_OF_STOCK"
+                          ? "CRIT"
+                          : pl.stock_status === "LOW_STOCK"
+                            ? "WARN"
+                            : "INFO";
                     } else if (latestEv.event_type === "mode.changed") {
                       const on = Boolean(pl.cloud_ai_enabled);
                       toastTitle = on ? "Cloud AI Restored" : "Local Mode Active";
@@ -491,5 +526,8 @@ export function useSaathiRealtime(options: {
     execOp,
     showNotice,
     dismissToast,
+    financeRevision,
+    inventoryRevision,
+    receptionistRevision,
   };
 }

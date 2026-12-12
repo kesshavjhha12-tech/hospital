@@ -25,7 +25,11 @@ from models import (
     OneVisitException,
     OpdSlot,
     Patient,
+    PatientBill,
     PatientNotification,
+    ReceptionistSession,
+    StaffSalary,
+    StockItem,
 )
 from serial_bridge import gateway_serial
 from voice_agent import detect_language_tag, run_layer2_safety_gate
@@ -47,6 +51,17 @@ ROLE_ALLOWED_ACTIONS: dict[str, list[str]] = {
         "carebridge_ack",
         "carebridge_resolve",
         "carebridge_escalate",
+        "check_low_stock",
+        "check_status",
+    ],
+    "FINANCE": [
+        "check_finance_summary",
+        "pay_all_salaries",
+        "check_status",
+    ],
+    "STOCK": [
+        "check_low_stock",
+        "adjust_stock",
         "check_status",
     ],
     "ADMIN": [
@@ -62,6 +77,10 @@ ROLE_ALLOWED_ACTIONS: dict[str, list[str]] = {
         "trigger_emergency",
         "resolve_emergency",
         "set_system_mode",
+        "check_low_stock",
+        "adjust_stock",
+        "check_finance_summary",
+        "pay_all_salaries",
         "check_status",
     ],
 }
@@ -2227,3 +2246,711 @@ async def action_check_status(
             "data": {"open_carebridge": open_cb, "open_emergency": open_er},
             "snapshot": snap.model_dump(mode="json"),
         }
+
+
+def _compute_stock_status(qty: int, threshold: int) -> str:
+    if qty <= 0:
+        return "OUT_OF_STOCK"
+    if qty <= threshold:
+        return "LOW_STOCK"
+    return "IN_STOCK"
+
+
+def _serialize_salary(s: StaffSalary) -> dict[str, Any]:
+    return {
+        "id": s.id,
+        "staff_name": s.staff_name,
+        "role": s.role,
+        "department": s.department,
+        "base_salary_inr": s.base_salary_inr,
+        "bonus_inr": s.bonus_inr,
+        "pay_period": s.pay_period,
+        "status": s.status,
+        "paid_at": s.paid_at.isoformat() if s.paid_at else None,
+    }
+
+
+def _serialize_bill(b: PatientBill) -> dict[str, Any]:
+    return {
+        "id": b.id,
+        "patient_id": b.patient_id,
+        "patient_name": b.patient_name,
+        "uhid": b.uhid,
+        "visit_type": b.visit_type,
+        "items": json.loads(b.items_json or "[]"),
+        "total_inr": b.total_inr,
+        "paid_inr": b.paid_inr,
+        "balance_inr": max(0, b.total_inr - b.paid_inr),
+        "payment_method": b.payment_method,
+        "status": b.status,
+        "updated_at": b.updated_at.isoformat(),
+    }
+
+
+def _serialize_stock_item(item: StockItem) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "sku": item.sku,
+        "name": item.name,
+        "category": item.category,
+        "quantity_left": item.quantity_left,
+        "unit": item.unit,
+        "min_threshold": item.min_threshold,
+        "location": item.location,
+        "stock_status": _compute_stock_status(item.quantity_left, item.min_threshold),
+        "updated_at": item.updated_at.isoformat(),
+    }
+
+
+def action_finance_summary(db: Session) -> dict[str, Any]:
+    salaries = db.query(StaffSalary).order_by(StaffSalary.id.asc()).all()
+    bills = db.query(PatientBill).order_by(PatientBill.updated_at.desc()).all()
+
+    total_collected = sum(b.paid_inr for b in bills)
+    pending_bills = sum(max(0, b.total_inr - b.paid_inr) for b in bills)
+    total_payroll = sum(s.base_salary_inr + s.bonus_inr for s in salaries)
+    pending_payroll = sum(
+        s.base_salary_inr + s.bonus_inr for s in salaries if s.status != "PAID"
+    )
+    paid_payroll = sum(
+        s.base_salary_inr + s.bonus_inr for s in salaries if s.status == "PAID"
+    )
+
+    return {
+        "ok": True,
+        "total_collected_inr": total_collected,
+        "pending_bills_inr": pending_bills,
+        "total_payroll_inr": total_payroll,
+        "pending_payroll_inr": pending_payroll,
+        "net_balance_inr": total_collected - paid_payroll,
+        "salaries": [_serialize_salary(s) for s in salaries],
+        "bills": [_serialize_bill(b) for b in bills],
+    }
+
+
+async def action_pay_salary(
+    db: Optional[Session],
+    salary_id: int,
+    bonus_inr: Optional[int] = None,
+    op_id: Optional[str] = None,
+    actor: str = "FINANCE_ADMIN",
+) -> dict[str, Any]:
+    with _session_scope(db) as tx:
+        if op_id:
+            dup = tx.query(EventLog).filter(EventLog.op_id == op_id).first()
+            if dup:
+                res = action_finance_summary(tx)
+                res["idempotent_replay"] = True
+                res["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+                return res
+
+        sal = tx.query(StaffSalary).filter(StaffSalary.id == salary_id).first()
+        if not sal:
+            raise HTTPException(status_code=404, detail="Salary record not found")
+
+        now = datetime.now(timezone.utc)
+        if bonus_inr is not None and bonus_inr >= 0:
+            sal.bonus_inr = bonus_inr
+        sal.status = "PAID"
+        sal.paid_at = now
+
+        ev = append_event(
+            tx,
+            actor=actor,
+            category="FINANCE",
+            event_type="finance.updated",
+            entity_type="STAFF_SALARY",
+            entity_id=str(sal.id),
+            op_id=op_id,
+            payload={
+                "staff_name": sal.staff_name,
+                "amount_inr": sal.base_salary_inr + sal.bonus_inr,
+                "status": "PAID",
+            },
+        )
+        tx.commit()
+        snap = await publish_mutation(tx, ev, op_id=op_id)
+        summary = action_finance_summary(tx)
+        summary["summary"] = f"Paid {sal.staff_name} INR {sal.base_salary_inr + sal.bonus_inr}"
+        summary["snapshot"] = snap.model_dump(mode="json")
+        return summary
+
+
+async def action_pay_all_pending_salaries(
+    db: Optional[Session],
+    op_id: Optional[str] = None,
+    actor: str = "FINANCE_ADMIN",
+) -> dict[str, Any]:
+    with _session_scope(db) as tx:
+        if op_id:
+            dup = tx.query(EventLog).filter(EventLog.op_id == op_id).first()
+            if dup:
+                res = action_finance_summary(tx)
+                res["idempotent_replay"] = True
+                res["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+                return res
+
+        now = datetime.now(timezone.utc)
+        pending = (
+            tx.query(StaffSalary).filter(StaffSalary.status != "PAID").all()
+        )
+        total_disbursed = 0
+        for sal in pending:
+            sal.status = "PAID"
+            sal.paid_at = now
+            total_disbursed += sal.base_salary_inr + sal.bonus_inr
+
+        ev = append_event(
+            tx,
+            actor=actor,
+            category="FINANCE",
+            event_type="finance.updated",
+            entity_type="PAYROLL",
+            entity_id="ALL_PENDING",
+            op_id=op_id,
+            payload={"paid_count": len(pending), "amount_inr": total_disbursed},
+        )
+        tx.commit()
+        snap = await publish_mutation(tx, ev, op_id=op_id)
+        summary = action_finance_summary(tx)
+        summary["paid_count"] = len(pending)
+        summary["summary"] = f"Disbursed {len(pending)} pending salaries"
+        summary["snapshot"] = snap.model_dump(mode="json")
+        return summary
+
+
+async def action_create_bill(
+    db: Optional[Session],
+    patient_id: Union[int, str],
+    items: list[dict[str, Any]],
+    visit_type: Optional[str] = None,
+    op_id: Optional[str] = None,
+    actor: str = "FINANCE_ADMIN",
+) -> dict[str, Any]:
+    with _session_scope(db) as tx:
+        if op_id:
+            dup = tx.query(EventLog).filter(EventLog.op_id == op_id).first()
+            if dup:
+                res = action_finance_summary(tx)
+                res["idempotent_replay"] = True
+                res["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+                return res
+
+        pat = resolve_patient(tx, patient_id)
+        if not pat:
+            raise HTTPException(status_code=404, detail="Patient not found")
+
+        clean_items = [
+            {
+                "label": str(it.get("label") or "Clinical Charge").strip(),
+                "amount_inr": max(0, int(it.get("amount_inr") or 0)),
+            }
+            for it in items
+            if str(it.get("label") or "").strip()
+        ]
+        if not clean_items:
+            raise HTTPException(status_code=400, detail="At least one valid bill item is required")
+
+        now = datetime.now(timezone.utc)
+        bill = (
+            tx.query(PatientBill)
+            .filter(PatientBill.patient_id == pat.id, PatientBill.status != "PAID")
+            .order_by(PatientBill.updated_at.desc())
+            .first()
+        )
+        if bill:
+            existing_items = json.loads(bill.items_json or "[]")
+            merged_items = [*existing_items, *clean_items]
+            bill.items_json = json.dumps(merged_items)
+            bill.total_inr = sum(int(i.get("amount_inr", 0)) for i in merged_items)
+            bill.status = (
+                "PAID"
+                if bill.paid_inr >= bill.total_inr
+                else "PARTIAL"
+                if bill.paid_inr > 0
+                else "PENDING"
+            )
+            bill.updated_at = now
+        else:
+            total = sum(i["amount_inr"] for i in clean_items)
+            resolved_visit = visit_type or ("INPATIENT" if pat.bed_id else "OPD")
+            bill = PatientBill(
+                id=f"bill-{uuid.uuid4().hex[:8]}",
+                patient_id=pat.id,
+                patient_name=pat.name,
+                uhid=pat.uhid,
+                visit_type=resolved_visit,
+                items_json=json.dumps(clean_items),
+                total_inr=total,
+                paid_inr=0,
+                payment_method="UNPAID",
+                status="PENDING",
+                updated_at=now,
+            )
+            tx.add(bill)
+
+        ev = append_event(
+            tx,
+            actor=actor,
+            category="FINANCE",
+            event_type="finance.updated",
+            entity_type="PATIENT_BILL",
+            entity_id=bill.id,
+            op_id=op_id,
+            payload={
+                "patient_name": pat.name,
+                "uhid": pat.uhid,
+                "total_inr": bill.total_inr,
+                "added_items": len(clean_items),
+            },
+        )
+        tx.commit()
+        snap = await publish_mutation(tx, ev, op_id=op_id)
+        summary = action_finance_summary(tx)
+        summary["bill"] = _serialize_bill(bill)
+        summary["summary"] = f"Added charge for {pat.name} (Total INR {bill.total_inr})"
+        summary["snapshot"] = snap.model_dump(mode="json")
+        return summary
+
+
+async def action_pay_bill(
+    db: Optional[Session],
+    bill_id: str,
+    amount_inr: Optional[int] = None,
+    payment_method: str = "UPI",
+    op_id: Optional[str] = None,
+    actor: str = "FINANCE_DESK",
+) -> dict[str, Any]:
+    with _session_scope(db) as tx:
+        if op_id:
+            dup = tx.query(EventLog).filter(EventLog.op_id == op_id).first()
+            if dup:
+                res = action_finance_summary(tx)
+                res["idempotent_replay"] = True
+                res["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+                return res
+
+        bill = tx.query(PatientBill).filter(PatientBill.id == bill_id).first()
+        if not bill:
+            raise HTTPException(status_code=404, detail="Patient bill not found")
+
+        due = max(0, bill.total_inr - bill.paid_inr)
+        pay_amt = due if (amount_inr is None or amount_inr <= 0) else min(due, amount_inr)
+        now = datetime.now(timezone.utc)
+        bill.paid_inr = min(bill.total_inr, bill.paid_inr + pay_amt)
+        bill.payment_method = payment_method.upper()
+        bill.status = (
+            "PAID"
+            if bill.paid_inr >= bill.total_inr
+            else "PARTIAL"
+            if bill.paid_inr > 0
+            else "PENDING"
+        )
+        bill.updated_at = now
+
+        ev = append_event(
+            tx,
+            actor=actor,
+            category="FINANCE",
+            event_type="finance.updated",
+            entity_type="PATIENT_BILL",
+            entity_id=bill.id,
+            op_id=op_id,
+            payload={
+                "patient_name": bill.patient_name,
+                "uhid": bill.uhid,
+                "paid_amount_inr": pay_amt,
+                "payment_method": bill.payment_method,
+                "status": bill.status,
+            },
+        )
+        tx.commit()
+        snap = await publish_mutation(
+            tx,
+            ev,
+            op_id=op_id,
+            spark={
+                "from": "Reception",
+                "via": "Consult 1",
+                "to": "Backend",
+                "severity": "OK",
+            },
+        )
+        summary = action_finance_summary(tx)
+        summary["bill"] = _serialize_bill(bill)
+        summary["summary"] = f"Recorded INR {pay_amt} ({bill.payment_method}) for {bill.patient_name}"
+        summary["snapshot"] = snap.model_dump(mode="json")
+        return summary
+
+
+def action_inventory_list(db: Session) -> dict[str, Any]:
+    items = db.query(StockItem).order_by(StockItem.id.asc()).all()
+    serialized = [_serialize_stock_item(i) for i in items]
+    return {
+        "ok": True,
+        "total_skus": len(serialized),
+        "in_stock_count": sum(1 for i in serialized if i["stock_status"] == "IN_STOCK"),
+        "low_stock_count": sum(1 for i in serialized if i["stock_status"] == "LOW_STOCK"),
+        "out_of_stock_count": sum(1 for i in serialized if i["stock_status"] == "OUT_OF_STOCK"),
+        "items": serialized,
+    }
+
+
+async def action_add_stock_item(
+    db: Optional[Session],
+    name: str,
+    category: str = "Pharmacy",
+    quantity_left: int = 10,
+    unit: str = "packs",
+    min_threshold: int = 10,
+    location: str = "Central Pharmacy",
+    sku: Optional[str] = None,
+    op_id: Optional[str] = None,
+    actor: str = "INVENTORY_DESK",
+) -> dict[str, Any]:
+    clean_name = name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Item name is required")
+
+    with _session_scope(db) as tx:
+        if op_id:
+            dup = tx.query(EventLog).filter(EventLog.op_id == op_id).first()
+            if dup:
+                res = action_inventory_list(tx)
+                res["idempotent_replay"] = True
+                res["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+                return res
+
+        now = datetime.now(timezone.utc)
+        gen_sku = (sku or f"SKU-{uuid.uuid4().hex[:6].upper()}").strip()
+        item = StockItem(
+            sku=gen_sku,
+            name=clean_name,
+            category=category,
+            quantity_left=max(0, quantity_left),
+            unit=unit or "packs",
+            min_threshold=max(1, min_threshold),
+            location=location or "Central Pharmacy",
+            updated_at=now,
+        )
+        tx.add(item)
+        tx.flush()
+
+        ev = append_event(
+            tx,
+            actor=actor,
+            category="INVENTORY",
+            event_type="inventory.updated",
+            entity_type="STOCK_ITEM",
+            entity_id=str(item.id),
+            op_id=op_id,
+            payload={"sku": item.sku, "name": item.name, "quantity_left": item.quantity_left},
+        )
+        tx.commit()
+        snap = await publish_mutation(tx, ev, op_id=op_id)
+        listing = action_inventory_list(tx)
+        listing["item"] = _serialize_stock_item(item)
+        listing["summary"] = f"Added {item.name} ({item.quantity_left} {item.unit})"
+        listing["snapshot"] = snap.model_dump(mode="json")
+        return listing
+
+
+async def action_adjust_stock(
+    db: Optional[Session],
+    item_id: Optional[int] = None,
+    item_query: Optional[str] = None,
+    delta: int = 0,
+    reason: Optional[str] = None,
+    op_id: Optional[str] = None,
+    actor: str = "INVENTORY_DESK",
+) -> dict[str, Any]:
+    with _session_scope(db) as tx:
+        if op_id:
+            dup = tx.query(EventLog).filter(EventLog.op_id == op_id).first()
+            if dup:
+                res = action_inventory_list(tx)
+                res["idempotent_replay"] = True
+                res["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+                return res
+
+        item = None
+        if item_id is not None:
+            item = tx.query(StockItem).filter(StockItem.id == item_id).first()
+        if item is None and item_query:
+            q_low = item_query.strip().lower()
+            for candidate in tx.query(StockItem).all():
+                if (
+                    q_low in candidate.name.lower()
+                    or q_low == candidate.sku.lower()
+                    or any(w in candidate.name.lower() for w in q_low.split() if len(w) >= 3)
+                ):
+                    item = candidate
+                    break
+        if not item:
+            raise HTTPException(status_code=404, detail="Stock item not found")
+
+        prev_status = _compute_stock_status(item.quantity_left, item.min_threshold)
+        item.quantity_left = max(0, item.quantity_left + delta)
+        item.updated_at = datetime.now(timezone.utc)
+        next_status = _compute_stock_status(item.quantity_left, item.min_threshold)
+
+        extra_types: list[str] = []
+        if next_status in ("LOW_STOCK", "OUT_OF_STOCK") and (
+            next_status != prev_status or delta < 0
+        ):
+            extra_types.append("notification.created")
+            pat_anchor = tx.query(Patient).order_by(Patient.id.asc()).first()
+            if pat_anchor:
+                tx.add(
+                    PatientNotification(
+                        id=f"notif-stk-{uuid.uuid4().hex[:8]}",
+                        patient_id=pat_anchor.id,
+                        appointment_id=None,
+                        severity="CRIT" if next_status == "OUT_OF_STOCK" else "WARN",
+                        category="CARE_UPDATE",
+                        title=f"{next_status.replace('_', ' ')}: {item.name}",
+                        message=(
+                            f"{item.name} in {item.location} is at {item.quantity_left} {item.unit} "
+                            f"(min {item.min_threshold})."
+                        ),
+                        is_read=False,
+                        created_at=item.updated_at,
+                    )
+                )
+
+        ev = append_event(
+            tx,
+            actor=actor,
+            category="INVENTORY",
+            event_type="inventory.updated",
+            entity_type="STOCK_ITEM",
+            entity_id=str(item.id),
+            op_id=op_id,
+            payload={
+                "sku": item.sku,
+                "name": item.name,
+                "delta": delta,
+                "quantity_left": item.quantity_left,
+                "stock_status": next_status,
+                "reason": reason or "Stock adjustment",
+            },
+        )
+        tx.commit()
+        snap = await publish_mutation(
+            tx,
+            ev,
+            op_id=op_id,
+            spark={
+                "from": "Backend",
+                "via": "Gateway",
+                "to": "Bed 102" if "Ward" in item.location else "Reception",
+                "severity": "CRIT"
+                if next_status == "OUT_OF_STOCK"
+                else "WARN"
+                if next_status == "LOW_STOCK"
+                else "OK",
+            },
+            extra_ws_types=extra_types or None,
+        )
+        listing = action_inventory_list(tx)
+        listing["item"] = _serialize_stock_item(item)
+        action_verb = "Restocked" if delta > 0 else "Issued"
+        listing["summary"] = (
+            f"{action_verb} {abs(delta)} {item.unit} of {item.name} -> {item.quantity_left} left"
+        )
+        listing["snapshot"] = snap.model_dump(mode="json")
+        return listing
+
+
+async def action_check_low_stock(db: Optional[Session]) -> dict[str, Any]:
+    with _session_scope(db) as tx:
+        listing = action_inventory_list(tx)
+        low_items = [
+            i for i in listing["items"] if i["stock_status"] in ("LOW_STOCK", "OUT_OF_STOCK")
+        ]
+        if not low_items:
+            msg = f"All {listing['total_skus']} stock items are well-stocked."
+        else:
+            names = ", ".join(
+                f"{i['name']} ({i['quantity_left']} {i['unit']})" for i in low_items[:4]
+            )
+            msg = (
+                f"{listing['out_of_stock_count']} out of stock and "
+                f"{listing['low_stock_count']} low stock: {names}."
+            )
+        listing["summary"] = msg
+        listing["reply"] = msg
+        listing["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+        return listing
+
+
+async def action_check_finance_summary(db: Optional[Session]) -> dict[str, Any]:
+    with _session_scope(db) as tx:
+        summary = action_finance_summary(tx)
+        msg = (
+            f"Collected INR {summary['total_collected_inr']:,}; "
+            f"pending patient bills INR {summary['pending_bills_inr']:,}; "
+            f"pending payroll INR {summary['pending_payroll_inr']:,}."
+        )
+        summary["summary"] = msg
+        summary["reply"] = msg
+        summary["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+        return summary
+
+
+def _serialize_receptionist_session(s: ReceptionistSession) -> dict[str, Any]:
+    return {
+        "id": s.id,
+        "patient_id": s.patient_id,
+        "patient_name": s.patient_name,
+        "masked_phone": s.masked_phone,
+        "lang": s.lang,
+        "state": s.state,
+        "boundary": s.boundary,
+        "extracted": json.loads(s.extracted_json or "{}"),
+        "tool_trace": json.loads(s.tool_trace_json or "[]"),
+        "handoff_required": bool(s.handoff_required),
+        "handoff_accepted": bool(s.handoff_accepted),
+        "accepted_by": s.accepted_by,
+        "follow_up_interval": s.follow_up_interval,
+        "summary": s.summary,
+        "updated_at": s.updated_at.isoformat(),
+    }
+
+
+def action_receptionist_list(db: Session) -> dict[str, Any]:
+    sessions = (
+        db.query(ReceptionistSession)
+        .order_by(ReceptionistSession.updated_at.desc())
+        .all()
+    )
+    items = [_serialize_receptionist_session(s) for s in sessions]
+    return {
+        "ok": True,
+        "sessions": items,
+        "handoff_count": sum(
+            1 for i in items if i["handoff_required"] and not i["handoff_accepted"]
+        ),
+    }
+
+
+async def action_accept_handoff(
+    db: Optional[Session],
+    session_id: str,
+    actor: str = "ADMIN_OPS",
+    op_id: Optional[str] = None,
+) -> dict[str, Any]:
+    with _session_scope(db) as tx:
+        if op_id:
+            dup = tx.query(EventLog).filter(EventLog.op_id == op_id).first()
+            if dup:
+                res = action_receptionist_list(tx)
+                res["idempotent_replay"] = True
+                res["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+                return res
+
+        sess = (
+            tx.query(ReceptionistSession)
+            .filter(ReceptionistSession.id == session_id)
+            .first()
+        )
+        if not sess:
+            raise HTTPException(status_code=404, detail="Receptionist session not found")
+
+        sess.handoff_accepted = True
+        sess.accepted_by = actor
+        sess.state = "HANDOFF_ACCEPTED"
+        sess.updated_at = datetime.now(timezone.utc)
+
+        ev = append_event(
+            tx,
+            actor=actor,
+            category="RECEPTIONIST",
+            event_type="receptionist.updated",
+            entity_type="RECEPTIONIST_SESSION",
+            entity_id=sess.id,
+            op_id=op_id,
+            payload={"session_id": sess.id, "patient_name": sess.patient_name, "state": sess.state},
+        )
+        tx.commit()
+        snap = await publish_mutation(tx, ev, op_id=op_id)
+        listing = action_receptionist_list(tx)
+        listing["session"] = _serialize_receptionist_session(sess)
+        listing["snapshot"] = snap.model_dump(mode="json")
+        return listing
+
+
+async def action_trigger_followup(
+    db: Optional[Session],
+    patient_id: Union[int, str],
+    interval: str = "48h",
+    op_id: Optional[str] = None,
+    actor: str = "RECEPTIONIST_DESK",
+) -> dict[str, Any]:
+    clean_int = "7d" if str(interval).strip().lower() == "7d" else "48h"
+    with _session_scope(db) as tx:
+        if op_id:
+            dup = tx.query(EventLog).filter(EventLog.op_id == op_id).first()
+            if dup:
+                res = action_receptionist_list(tx)
+                res["idempotent_replay"] = True
+                res["snapshot"] = build_snapshot(tx).model_dump(mode="json")
+                return res
+
+        pat = resolve_patient(tx, patient_id)
+        if not pat:
+            raise HTTPException(status_code=404, detail="Patient not found")
+
+        now = datetime.now(timezone.utc)
+        digits = (pat.phone or "0000")[-4:]
+        sess = ReceptionistSession(
+            id=f"rec-fup-{uuid.uuid4().hex[:6]}",
+            patient_id=pat.id,
+            patient_name=pat.name,
+            masked_phone=f"+91-•••••{digits}",
+            lang=pat.preferred_lang.upper(),
+            state="FOLLOWUP_SENT",
+            boundary="DETERMINISTIC_GATE",
+            extracted_json=json.dumps(
+                {"journey": "POST_DISCHARGE_FOLLOWUP", "interval": clean_int, "uhid": pat.uhid}
+            ),
+            tool_trace_json=json.dumps(["check_discharge_window", "queue_followup_checkin"]),
+            handoff_required=False,
+            handoff_accepted=False,
+            follow_up_interval=clean_int,
+            summary=f"Scheduled {clean_int} post-discharge wellness check for {pat.name}.",
+            updated_at=now,
+        )
+        tx.add(sess)
+        tx.add(
+            PatientNotification(
+                id=f"notif-fup-{uuid.uuid4().hex[:8]}",
+                patient_id=pat.id,
+                appointment_id=None,
+                severity="INFO",
+                category="CARE_UPDATE",
+                title=f"Post-Discharge {clean_int} Follow-Up Check",
+                message=f"SAATHI scheduled your {clean_int} recovery check-in. Reply via Voice Assistant anytime if you need help.",
+                is_read=False,
+                created_at=now,
+            )
+        )
+
+        ev = append_event(
+            tx,
+            actor=actor,
+            category="RECEPTIONIST",
+            event_type="receptionist.updated",
+            entity_type="RECEPTIONIST_SESSION",
+            entity_id=sess.id,
+            op_id=op_id,
+            payload={"patient_name": pat.name, "interval": clean_int},
+        )
+        tx.commit()
+        snap = await publish_mutation(
+            tx, ev, op_id=op_id, extra_ws_types=["notification.created"]
+        )
+        listing = action_receptionist_list(tx)
+        listing["session"] = _serialize_receptionist_session(sess)
+        listing["snapshot"] = snap.model_dump(mode="json")
+        return listing

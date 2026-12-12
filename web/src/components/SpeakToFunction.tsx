@@ -8,9 +8,9 @@ import {
   Mic,
   MicOff,
   Send,
-  Sparkles,
   Volume2,
 } from "lucide-react";
+import SaathiLogo from "@/components/SaathiLogo";
 import { makeOpId, saathiServerApi } from "@/lib/api";
 import type { AuthUser, Patient, Snapshot } from "@/types/saathi";
 
@@ -89,14 +89,26 @@ export default function SpeakToFunction({
         return [
           "Acknowledge top request",
           "Resolve Bed 102",
-          "Check queue status",
+          "Check low stock",
+        ];
+      case "FINANCE":
+        return [
+          "Check pending bills",
+          "Pay all pending salaries",
+          "Show net balance",
+        ];
+      case "STOCK":
+        return [
+          "Check low stock",
+          "Add 50 Paracetamol",
+          "Show critical items",
         ];
       case "ADMIN":
       default:
         return [
-          "Emergency ER Bay 1",
-          snapshot.cloud_ai_enabled ? "Switch to Local AI" : "Restore Cloud AI",
-          "Call next patient",
+          "Check low stock",
+          "Check pending bills",
+          snapshot.cloud_ai_enabled ? "Emergency ER Bay 1" : "Restore Cloud AI",
         ];
     }
   }, [effectiveRole, snapshot.cloud_ai_enabled]);
@@ -318,35 +330,54 @@ export default function SpeakToFunction({
   }, [toggleListening]);
 
   return (
-    <div className="fixed bottom-9 right-5 z-40 flex flex-col items-end gap-2 print:hidden">
+    <div className="fixed bottom-12 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2.5 print:hidden">
       {open && (
-        <div className="w-[380px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--line-strong)] bg-[var(--bg-1)] p-3.5 shadow-[var(--shadow-pop)]">
-          <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand)]">
-                <Sparkles className="h-3.5 w-3.5" />
-              </span>
+        <div className="animate-fade-up w-[540px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#C6D2C4] bg-[var(--bg-1)]/95 p-4 shadow-[0_24px_60px_-14px_rgba(29,43,33,0.28)] ring-4 ring-[#516B53]/10 backdrop-blur-xl">
+          <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
+            <div className="flex items-center gap-2.5">
+              <SaathiLogo size="sm" showWordmark={false} />
               <div>
-                <div className="text-xs font-semibold text-[var(--text-1)]">
-                  Speak to Function · {effectiveRole}
+                <div className="flex items-center gap-2">
+                  <span className="font-editorial text-sm font-semibold text-[var(--text-1)]">
+                    SAATHI Voice Command
+                  </span>
+                  <span className="rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2 py-0.5 num text-[10px] font-semibold text-[var(--brand)]">
+                    {effectiveRole}
+                  </span>
                 </div>
                 <div className="num text-[10px] text-[var(--text-3)]">
-                  Tier-1 &lt;5ms local + Gemini 2.5 tool-call
+                  Prefer to type or tap? Instant role-scoped actions
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-lg border border-[var(--line)] p-1 text-[var(--text-2)] hover:text-[var(--text-1)]"
-              title="Minimize command bar"
-            >
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
+
+            <div className="flex items-center gap-2">
+              {listening && (
+                <div className="flex h-5 items-end gap-0.5 px-1" aria-hidden="true">
+                  {[0, 0.12, 0.24, 0.36, 0.18].map((delay, idx) => (
+                    <span
+                      key={idx}
+                      style={{ animationDelay: `${delay}s` }}
+                      className={`animate-wave-bar h-4 w-1 rounded-full ${
+                        idx % 2 === 0 ? "bg-[#516B53]" : "bg-[#E7A544]"
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-full border border-[var(--line)] bg-[var(--bg-2)] p-1.5 text-[var(--text-2)] transition hover:text-[var(--text-1)]"
+                title="Minimize command bar"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           {/* Role-Specific 1-Tap Command Pills */}
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {rolePills.map((pill) => (
               <button
                 key={pill}
@@ -356,7 +387,7 @@ export default function SpeakToFunction({
                   setTranscript(pill);
                   runVoiceCommand(pill);
                 }}
-                className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-1)] transition hover:border-[var(--brand)] hover:bg-[var(--brand-soft)] disabled:opacity-50"
+                className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-2)] px-3 py-1 text-[11px] font-medium text-[var(--text-1)] transition hover:border-[var(--brand)] hover:bg-[var(--brand-soft)] hover:text-[var(--brand)] disabled:opacity-50"
               >
                 {pill}
               </button>
@@ -369,15 +400,13 @@ export default function SpeakToFunction({
               e.preventDefault();
               runVoiceCommand(transcript);
             }}
-            className="mt-2.5 flex items-center gap-1.5"
+            className="mt-3 flex items-center gap-2"
           >
             <button
               type="button"
               onClick={toggleListening}
-              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition ${
-                listening
-                  ? "border-[var(--crit)] bg-[var(--crit-bg)] text-[var(--crit)]"
-                  : "border-[var(--brand-border)] bg-[var(--brand-soft)] text-[var(--brand)]"
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition ${
+                listening ? "saathi-btn-danger animate-pulse" : "saathi-btn-primary"
               }`}
               title={listening ? "Stop listening" : "Start voice command (Alt+V)"}
             >
@@ -388,24 +417,25 @@ export default function SpeakToFunction({
               onChange={(e) => setTranscript(e.target.value)}
               placeholder={
                 listening
-                  ? "Listening (EN/HI/KN/TE)..."
-                  : "Speak or type command..."
+                  ? "Listening (EN / HI / KN / TE)..."
+                  : "Ask SAATHI or type a command..."
               }
-              className="h-9 min-w-0 flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--bg-0)] px-2.5 text-xs text-[var(--text-1)] placeholder:text-[var(--text-3)] outline-none focus:border-[var(--brand)]"
+              className="h-10 min-w-0 flex-1 rounded-full border border-[var(--line-strong)] bg-[var(--bg-0)] px-4 text-xs text-[var(--text-1)] placeholder:text-[var(--text-3)] outline-none focus:border-[var(--brand)]"
             />
             <button
               type="submit"
               disabled={executing || !transcript.trim()}
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-[var(--brand)] px-3 text-xs font-semibold text-[var(--brand-ink)] transition hover:bg-[var(--brand-hover)] disabled:opacity-45"
+              className="saathi-btn-primary inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-semibold disabled:opacity-45"
             >
               <Send className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Run</span>
             </button>
           </form>
 
           {/* Execution Receipt Pill */}
           {receipt && (
             <div
-              className={`mt-2.5 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+              className={`mt-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${
                 receipt.urgent
                   ? "border-[var(--crit-border)] bg-[var(--crit-bg)] text-[var(--crit)]"
                   : receipt.ok
@@ -421,10 +451,10 @@ export default function SpeakToFunction({
                 ) : (
                   <Volume2 className="h-3.5 w-3.5 shrink-0" />
                 )}
-                <span className="truncate font-medium">{receipt.text}</span>
+                <span className="truncate font-semibold">{receipt.text}</span>
               </div>
               {receipt.ms > 0 && (
-                <span className="shrink-0 num text-[10px] opacity-80">
+                <span className="shrink-0 rounded-full bg-[var(--bg-1)] px-2 py-0.5 num text-[10px] font-semibold">
                   {receipt.ms}ms
                 </span>
               )}
@@ -433,13 +463,13 @@ export default function SpeakToFunction({
         </div>
       )}
 
-      {/* Floating Deep-Teal Trigger Bar */}
-      <div className="flex items-center gap-2">
+      {/* Raycast-Style Floating Idle Pill Dock */}
+      <div className="flex flex-wrap items-center justify-center gap-2">
         {!open && receipt && (
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="hidden max-w-[260px] items-center gap-1.5 rounded-full border border-[var(--ok-border)] bg-[var(--bg-1)] px-3 py-1.5 text-[11px] font-medium text-[var(--ok)] shadow-sm sm:inline-flex"
+            className="hidden max-w-[270px] items-center gap-1.5 rounded-full border border-[var(--ok-border)] bg-[var(--bg-1)]/95 px-3 py-1.5 text-[11px] font-medium text-[var(--ok)] shadow-md backdrop-blur-md sm:inline-flex"
           >
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{receipt.text}</span>
@@ -449,31 +479,43 @@ export default function SpeakToFunction({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => (open ? toggleListening() : setOpen(true))}
-          className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold shadow-md transition ${
-            listening
-              ? "bg-[var(--crit)] text-white"
-              : "bg-[var(--brand)] text-[var(--brand-ink)] hover:bg-[var(--brand-hover)]"
-          }`}
-          title="Speak Command (Alt+V)"
-        >
-          {listening ? (
-            <>
-              <MicOff className="h-4 w-4 animate-pulse" />
-              <span>Listening...</span>
-            </>
-          ) : (
-            <>
-              <Mic className="h-4 w-4" />
-              <span>Speak Command</span>
-              <span className="rounded bg-white/20 px-1.5 py-0.5 num text-[10px]">
-                Alt+V
-              </span>
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-1.5 rounded-full border border-[#C6D2C4] bg-[var(--bg-1)]/92 p-1.5 pr-3 shadow-[0_18px_40px_-14px_rgba(29,43,33,0.28)] ring-2 ring-[#516B53]/10 backdrop-blur-xl">
+          <button
+            type="button"
+            onClick={() => (open ? toggleListening() : setOpen(true))}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition ${
+              listening
+                ? "saathi-btn-danger animate-pulse"
+                : "saathi-btn-primary animate-pulse-beacon"
+            }`}
+            title="Speak Command (Alt+V)"
+          >
+            {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="flex items-center gap-2 rounded-full px-1.5 py-0.5 text-left"
+          >
+            <SaathiLogo size="sm" showWordmark={false} />
+            <span className="text-xs font-medium text-[var(--text-2)]">
+              {listening ? (
+                <span className="font-semibold text-[var(--crit)]">Listening...</span>
+              ) : (
+                <>
+                  Ask SAATHI or press{" "}
+                  <kbd className="rounded border border-[var(--line-strong)] bg-[var(--bg-2)] px-1.5 py-0.5 num text-[10px] font-semibold text-[var(--text-1)]">
+                    Alt+V
+                  </kbd>
+                </>
+              )}
+            </span>
+            <span className="hidden rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2 py-0.5 num text-[10px] font-semibold text-[var(--brand)] sm:inline">
+              {effectiveRole}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

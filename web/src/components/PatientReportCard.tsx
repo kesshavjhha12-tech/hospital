@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Calendar, FileText, FlaskConical, Printer } from "lucide-react";
+import AudioReportPlayer from "@/components/AudioReportPlayer";
 import StatusBadge from "@/components/StatusBadge";
 import type { VisitReport } from "@/types/saathi";
 
@@ -146,6 +147,8 @@ export default function PatientReportCard({
             </p>
           </div>
         </div>
+
+        <AudioReportPlayer report={latest} />
       </div>
     </section>
   );

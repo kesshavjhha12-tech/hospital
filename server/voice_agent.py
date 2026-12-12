@@ -560,6 +560,32 @@ def fast_local_command_match(
     if any(k in t for k in ("book", "schedule", "appointment", "new slot")):
         return _finish("book_appointment", {"department": dept, "visit_reason": transcript}, f"Booking your {dept} OPD slot.")
 
+    # Finance & Stock Manager commands
+    if any(k in t for k in ("low stock", "out of stock", "stock alert", "check stock", "inventory alert")):
+        return _finish("check_low_stock", {}, "Checking low and out-of-stock hospital supplies.")
+    m_restock = re.search(r"\b(?:restock|add)\s+(\d{1,3})\s+([a-zA-Z0-9\s\-]{3,40})", t)
+    if m_restock:
+        qty = int(m_restock.group(1))
+        item_name = m_restock.group(2).strip()
+        return _finish(
+            "adjust_stock",
+            {"item_query": item_name, "delta": qty, "reason": "Voice restock"},
+            f"Restocking +{qty} {item_name}.",
+        )
+    m_issue = re.search(r"\b(?:issue|consume|deduct)\s+(\d{1,3})\s+([a-zA-Z0-9\s\-]{3,40})", t)
+    if m_issue:
+        qty = int(m_issue.group(1))
+        item_name = m_issue.group(2).strip()
+        return _finish(
+            "adjust_stock",
+            {"item_query": item_name, "delta": -qty, "reason": "Voice ward issue"},
+            f"Issuing {qty} {item_name}.",
+        )
+    if any(k in t for k in ("pay all pending", "pay pending salaries", "pay salaries", "disburse payroll")):
+        return _finish("pay_all_salaries", {}, "Disbursing all pending staff salaries.")
+    if any(k in t for k in ("pending bill", "pending bills", "finance", "payroll", "revenue", "salaries")):
+        return _finish("check_finance_summary", {}, "Checking hospital revenue, pending bills, and payroll.")
+
     # Status query
     if any(k in t for k in ("status", "queue", "my turn", "how long", "wait time", "check")):
         return _finish("check_status", {}, "Checking live status.")

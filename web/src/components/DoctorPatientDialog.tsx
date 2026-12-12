@@ -181,17 +181,17 @@ export default function DoctorPatientDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+      className="saathi-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--bg-1)] shadow-[var(--shadow-pop)]"
+        className="saathi-modal-shell animate-fade-up flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--line)] px-6 py-4">
+        <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-2)] px-6 py-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-base font-semibold text-[var(--text-1)]">
+            <h2 className="font-editorial text-lg font-semibold text-[var(--text-1)]">
               Consultation &amp; Final Report · {patient.name}
             </h2>
             <span className="rounded-full border border-[var(--line)] bg-[var(--bg-2)] px-2.5 py-0.5 num text-[11px] font-semibold text-[var(--text-2)]">
@@ -614,7 +614,7 @@ export default function DoctorPatientDialog({
               type="button"
               disabled={submitting}
               onClick={() => handleSubmit(false)}
-              className="h-9 rounded-lg border border-[var(--line-strong)] bg-[var(--bg-2)] px-4 text-xs font-semibold text-[var(--text-1)] hover:bg-[var(--bg-3)] disabled:opacity-50"
+              className="h-9 rounded-full border border-[var(--line-strong)] bg-[var(--bg-2)] px-4 text-xs font-semibold text-[var(--text-1)] transition hover:bg-[var(--bg-3)] disabled:opacity-50"
             >
               Save Draft
             </button>
@@ -622,7 +622,7 @@ export default function DoctorPatientDialog({
               type="button"
               disabled={submitting}
               onClick={() => handleSubmit(true)}
-              className="h-9 rounded-lg bg-[var(--brand)] px-5 text-xs font-semibold text-[var(--brand-ink)] transition hover:bg-[var(--brand-hover)] disabled:opacity-50"
+              className="saathi-btn-primary h-9 rounded-full px-5 text-xs font-semibold disabled:opacity-50"
             >
               {submitting ? "Publishing..." : "Save & Send Final Report to Patient"}
             </button>

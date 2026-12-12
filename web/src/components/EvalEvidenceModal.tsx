@@ -22,16 +22,16 @@ export default function EvalEvidenceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-[2px]"
+      className="saathi-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-xl border border-[var(--line)] bg-[var(--bg-1)] shadow-[var(--shadow-pop)]"
+        className="saathi-modal-shell animate-fade-up flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-2)] px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="text-sm font-semibold text-[var(--text-1)]">
+            <span className="font-editorial text-lg font-semibold text-[var(--text-1)]">
               SAATHI Operational Evidence &amp; Baseline Benchmarks (Shift+E)
             </span>
             {report?.status === "COMPLETED" ? (
@@ -47,14 +47,14 @@ export default function EvalEvidenceModal({
             <button
               type="button"
               onClick={onRefresh}
-              className="rounded-lg border border-[var(--line)] bg-[var(--bg-2)] px-3 py-1.5 text-xs font-medium text-[var(--text-2)] hover:text-[var(--text-1)]"
+              className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-1)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-2)] transition hover:text-[var(--text-1)]"
             >
               Refresh
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-[var(--line)] bg-[var(--bg-0)] p-1.5 text-[var(--text-2)] hover:text-[var(--text-1)]"
+              className="rounded-full border border-[var(--line)] bg-[var(--bg-1)] p-1.5 text-[var(--text-2)] transition hover:text-[var(--text-1)]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
